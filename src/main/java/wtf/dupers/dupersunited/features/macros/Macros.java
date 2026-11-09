@@ -8,8 +8,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.world.inventory.ContainerInput;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -19,8 +17,6 @@ import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.api.keybind.Keybind;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.keybinds.KeybindManager;
-import wtf.dupers.dupersunited.utils.packets.PacketModifier;
-import wtf.dupers.dupersunited.utils.packets.PacketPipeline;
 
 import java.io.*;
 import java.nio.file.Files;
@@ -157,7 +153,6 @@ public class Macros {
     private boolean prevScreenWasContainer = false;
 
     private Macros() {
-        PacketPipeline.getInstance().registerModifier(windowClickListener);
     }
 
     public static Macros getInstance() {
@@ -214,11 +209,11 @@ public class Macros {
     }
 
     public Map<String, Macro> getRegisteredMacros() {
-        return registeredMacros;
+        return Collections.unmodifiableMap(registeredMacros);
     }
 
     public Collection<String> getMacroNames() {
-        return registeredMacros.keySet();
+        return Collections.unmodifiableSet(registeredMacros.keySet());
     }
 
     public Set<String> getIncompatibleMacros() {
@@ -327,19 +322,17 @@ public class Macros {
         for (Macro macro : registeredMacros.values()) {
             String keybindName = "Macro: " + macro.name();
 
-            Keybind keybind = new Keybind(
-                keybindName,
-                macro.key()
-            ) {
+            // resolve by name: the registry entry is replaced whenever the macro is edited
+            Keybind keybind = new Keybind(keybindName, macro.key()) {
                 @Override
                 public void onPress() {
-                    toggleMacro(macro);
+                    toggleMacro(macro.name());
                 }
 
                 @Override
                 public void setKeyCode(int keyCode) {
                     super.setKeyCode(keyCode);
-                    setMacroKey(macro, keyCode);
+                    setMacroKey(macro.name(), keyCode);
                 }
             };
 
@@ -372,23 +365,8 @@ public class Macros {
         }
     }
 
-    public final PacketModifier windowClickListener = new PacketModifier() {
-        @Override
-        public Set<Class<? extends Packet<?>>> getPacketClasses() {
-            return Set.of(ServerboundContainerClickPacket.class);
-        }
-
-        @Override
-        public Packet<?> modifyPacket(Packet<?> basePacket) {
-            ServerboundContainerClickPacket packet = (ServerboundContainerClickPacket) basePacket;
-            recordClick(packet.slotNum(), packet.containerInput(), packet.buttonNum());
-            return packet;
-        }
-    };
-
     public void recordClick(int slotId, ContainerInput type, int button) {
         if (!isRecording) return;
-        if (slotId == -19 && currentClicks.isEmpty()) return;
         currentClicks.add(stampElapsed(MacroAction.click(slotId, type, button)));
     }
 
@@ -451,8 +429,8 @@ public class Macros {
     }
 
     public void registerMacro(Macro macro) {
-        if (registeredMacros.containsKey(macro.name)) return;
-        registeredMacros.put(macro.name, macro);
+        if (registeredMacros.containsKey(macro.name())) return;
+        registeredMacros.put(macro.name(), macro);
     }
 
     public void registerCloseGui() {

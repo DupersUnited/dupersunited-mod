@@ -59,6 +59,16 @@ public class MacroManager {
         return Math.max(1, (ms + 49) / 50);
     }
 
+    private static long actionDelay(Macros.MacroAction action) {
+        return switch (action.kind()) {
+            case WAIT_TICKS -> Math.max(msToTicks(action.sinceLastMs()), action.count());
+            case WAIT_MS -> Math.max(msToTicks(action.sinceLastMs()), msToTicks(action.count()));
+            default -> action.sinceLastMs() > 0
+                ? msToTicks(action.sinceLastMs())
+                : (waitingForFirstClick ? firstClickDelayTicks() : clickIntervalTicks());
+        };
+    }
+
     public static void startMacro(String name, List<Macros.MacroAction> steps) {
         runningMacroName = name;
         activeSequence = new ArrayList<>(steps);
@@ -133,14 +143,7 @@ public class MacroManager {
 
         Macros.MacroAction action = activeSequence.get(currentIndex);
 
-        long delay = action.kind() == Macros.ActionKind.WAIT_TICKS
-            ? Math.max(msToTicks(action.sinceLastMs()), action.count())
-            : action.kind() == Macros.ActionKind.WAIT_MS
-            ? Math.max(msToTicks(action.sinceLastMs()), msToTicks(action.count()))
-            : (action.sinceLastMs() > 0
-                ? msToTicks(action.sinceLastMs())
-                : (waitingForFirstClick ? firstClickDelayTicks() : clickIntervalTicks()));
-        if (tickCount - lastActionTick < delay) return;
+        if (tickCount - lastActionTick < actionDelay(action)) return;
 
         //DEBUG TOOLS
         if (lastLoggedIndex != currentIndex) {

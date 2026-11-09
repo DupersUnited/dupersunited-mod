@@ -36,6 +36,12 @@ public class MacroScreen extends Screen {
         return Math.max(0, totalHeight - visibleHeight);
     }
 
+    private List<Macros.Macro> macros() {
+        return Macros.getInstance().getRegisteredMacros().values().stream()
+            .sorted(Comparator.comparing(Macros.Macro::name))
+            .toList();
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         super.extractMenuBackground(graphics);
@@ -48,7 +54,7 @@ public class MacroScreen extends Screen {
         graphics.fill(x + PAD, 40, x + w - PAD, 60, hovNew ? 0x66CDD6F4 : ColorUtil.FADED_INDIGO);
         graphics.centeredText(font, Component.literal("Create New Macro").withStyle(ChatFormatting.AQUA), x + w/2, 45, 0xFFFFFFFF);
 
-        List<Macros.Macro> macros = new ArrayList<>(Macros.getInstance().getRegisteredMacros().values());
+        List<Macros.Macro> macros = macros();
 
         graphics.enableScissor(x + PAD, LIST_TOP, x + w - PAD, getListBottom());
 
@@ -77,7 +83,7 @@ public class MacroScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        List<Macros.Macro> macros = new ArrayList<>(Macros.getInstance().getRegisteredMacros().values());
+        List<Macros.Macro> macros = macros();
         double maxScroll = getMaxScroll(macros.size());
         scrollOffset = Math.max(0, Math.min(scrollOffset - verticalAmount * CELL, maxScroll));
         return true;
@@ -104,7 +110,7 @@ public class MacroScreen extends Screen {
             return true;
         }
 
-        List<Macros.Macro> macros = new ArrayList<>(Macros.getInstance().getRegisteredMacros().values());
+        List<Macros.Macro> macros = macros();
         for (int i = 0; i < macros.size(); i++) {
             int ry = (int) (LIST_TOP + (i * CELL) - scrollOffset);
             if (ry + CELL - 5 < LIST_TOP || ry > getListBottom()) continue;
