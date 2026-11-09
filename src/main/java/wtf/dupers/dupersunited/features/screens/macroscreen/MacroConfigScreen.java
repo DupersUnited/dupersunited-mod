@@ -52,6 +52,13 @@ public class MacroConfigScreen extends Screen {
             case SEND_CHAT -> action.text() == null ? "" : action.text();
             case SEND_COMMAND -> "/" + (action.text() == null ? "" : action.text());
             case WAIT_TICKS, WAIT_MS -> "(wait)";
+            case WAIT_FOR_GUI -> action.text() == null || action.text().isBlank()
+                ? "wait for gui"
+                : "wait for gui: " + action.text();
+            case WAIT_FOR_GUI_CLOSE -> "wait for gui close";
+            case WAIT_FOR_TELEPORT -> action.count() > 0
+                ? "wait for teleport (" + action.count() + ")"
+                : "wait for teleport";
             default -> action.kind().name().toLowerCase();
         };
     }

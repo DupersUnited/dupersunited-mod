@@ -32,6 +32,9 @@ public class Macros {
 
     public static final int MACRO_VERSION = 1;
 
+    // wait actions time out after this many ticks (30s) unless the action carries its own timeout
+    public static final int DEFAULT_WAIT_TIMEOUT_TICKS = 600;
+
     public record Macro(String name, int key, List<MacroAction> actions, String description, int version) {}
 
     public enum ActionKind {
@@ -50,10 +53,17 @@ public class Macros {
         DISCONNECT,
         CONNECT,
         CLOSE_GUI,
-        WAIT_FOR_GUI
+        WAIT_FOR_GUI,
+        WAIT_FOR_GUI_CLOSE,
+        WAIT_FOR_TELEPORT
     }
 
     public record MacroAction(ActionKind kind, int slotId, ContainerInput type, int button, int count, int delay, String guiTitle, long sinceLastMs, String text, float yaw, float pitch) {
+        // wait actions keep their timeout in delay (0 = use the default) and teleport radius in count
+        public int waitTimeoutTicks() {
+            return delay > 0 ? delay : DEFAULT_WAIT_TIMEOUT_TICKS;
+        }
+
         public static MacroAction click(int slotId, ContainerInput type, int button) {
             return new MacroAction(ActionKind.CLICK, slotId, type, button, 0, 0, null, 0, null, 0, 0);
         }
@@ -120,7 +130,15 @@ public class Macros {
         }
 
         public static MacroAction waitForGui(String title) {
-            return new MacroAction(ActionKind.WAIT_FOR_GUI, -1, null, 0, 0, 0, null, 0, title, 0, 0);
+            return new MacroAction(ActionKind.WAIT_FOR_GUI, -1, null, 0, 0, DEFAULT_WAIT_TIMEOUT_TICKS, null, 0, title, 0, 0);
+        }
+
+        public static MacroAction waitForGuiClose() {
+            return new MacroAction(ActionKind.WAIT_FOR_GUI_CLOSE, -1, null, 0, 0, DEFAULT_WAIT_TIMEOUT_TICKS, null, 0, null, 0, 0);
+        }
+
+        public static MacroAction waitForTeleport(int radius) {
+            return new MacroAction(ActionKind.WAIT_FOR_TELEPORT, -1, null, 0, Math.max(0, radius), DEFAULT_WAIT_TIMEOUT_TICKS, null, 0, null, 0, 0);
         }
 
         public MacroAction withSinceLastMs(long ms) {
@@ -372,9 +390,13 @@ public class Macros {
 
     public void recordAction(MacroAction action) {
         if (!isRecording) return;
-        if (action.kind() == ActionKind.WAIT_FOR_GUI && !currentClicks.isEmpty()
-            && currentClicks.get(currentClicks.size() - 1).kind() == ActionKind.WAIT_FOR_GUI) return;
+        if (isGuiWait(action.kind()) && !currentClicks.isEmpty()
+            && currentClicks.get(currentClicks.size() - 1).kind() == action.kind()) return;
         currentClicks.add(stampElapsed(action));
+    }
+
+    private static boolean isGuiWait(ActionKind kind) {
+        return kind == ActionKind.WAIT_FOR_GUI || kind == ActionKind.WAIT_FOR_GUI_CLOSE;
     }
 
     private void resetRecordTracker() {
@@ -416,7 +438,7 @@ public class Macros {
         if (container && !prevScreenWasContainer) {
             recordAction(MacroAction.waitForGui(mc.gui.screen().getTitle().getString()));
         } else if (!container && prevScreenWasContainer) {
-            recordAction(MacroAction.waitForGui(null));
+            recordAction(MacroAction.waitForGuiClose());
         }
         prevScreenWasContainer = container;
     }
@@ -437,7 +459,7 @@ public class Macros {
         if (!isRecording) return;
 
         MainCommand.sendMessage(Component.literal("Recording closed GUI."), true);
-        recordAction(MacroAction.waitForGui(null));
+        recordAction(MacroAction.waitForGuiClose());
     }
 
     public void finalizeRecording() {
@@ -677,7 +699,7 @@ public class Macros {
                         if (action.kind() == null) {
                             action = MacroAction.click(action.slotId(), action.type() == null ? ContainerInput.PICKUP : action.type(), action.button());
                         } else if (action.kind() == ActionKind.CLICK && action.slotId() == -19) {
-                            action = MacroAction.waitForGui(null);
+                            action = MacroAction.waitForGuiClose();
                         }
                         actions.add(action);
                     }

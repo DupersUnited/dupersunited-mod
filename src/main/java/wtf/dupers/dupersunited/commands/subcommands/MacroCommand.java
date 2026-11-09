@@ -164,8 +164,7 @@ public final class MacroCommand extends Command {
                         .executes(ctx -> {
                             String name = StringArgumentType.getString(ctx, "name");
                             Macros.getInstance().appendAction(name, Macros.MacroAction.waitForGui(null));
-                            MainCommand.sendMessage(Component.literal("Added waitforgui to ")
-                                .append(Component.literal(name).withStyle(ChatFormatting.AQUA)), true);
+                            added("waitforgui", name);
                             return 1;
                         })
                         .then(argument("title", StringArgumentType.greedyString())
@@ -173,6 +172,27 @@ public final class MacroCommand extends Command {
                                 String name = StringArgumentType.getString(ctx, "name");
                                 Macros.getInstance().appendAction(name, Macros.MacroAction.waitForGui(StringArgumentType.getString(ctx, "title")));
                                 added("waitforgui", name);
+                                return 1;
+                            })))
+                    .then(literal("waitforguiclose")
+                        .executes(ctx -> {
+                            String name = StringArgumentType.getString(ctx, "name");
+                            Macros.getInstance().appendAction(name, Macros.MacroAction.waitForGuiClose());
+                            added("waitforguiclose", name);
+                            return 1;
+                        }))
+                    .then(literal("waitforteleport")
+                        .executes(ctx -> {
+                            String name = StringArgumentType.getString(ctx, "name");
+                            Macros.getInstance().appendAction(name, Macros.MacroAction.waitForTeleport(0));
+                            added("waitforteleport", name);
+                            return 1;
+                        })
+                        .then(argument("radius", IntegerArgumentType.integer(0, 256))
+                            .executes(ctx -> {
+                                String name = StringArgumentType.getString(ctx, "name");
+                                Macros.getInstance().appendAction(name, Macros.MacroAction.waitForTeleport(IntegerArgumentType.getInteger(ctx, "radius")));
+                                added("waitforteleport", name);
                                 return 1;
                             })))))
             .then(literal("run")

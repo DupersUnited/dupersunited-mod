@@ -35,6 +35,10 @@ public class MacroManager {
     private static boolean stepOnce = false;
     private static int lastLoggedIndex = -1;
 
+    private static int teleportSeq = 0;
+    private static int teleportSeqAtAction = 0;
+    private static double lastTeleportDistance = 0;
+
     private static MacroSettingsModule getSettings() {
         return MainClient.MODULE_MANAGER.getModule(MacroSettingsModule.class);
     }
@@ -78,6 +82,15 @@ public class MacroManager {
         paused = false;
         stepOnce = false;
         lastActionTick = tickCount;
+        teleportSeqAtAction = teleportSeq;
+        lastSyncId = mc.gui.screen() instanceof AbstractContainerScreen<?> screen
+            ? screen.getMenu().containerId
+            : -1;
+    }
+
+    public static void onTeleport(double distance) {
+        teleportSeq++;
+        lastTeleportDistance = distance;
     }
 
     public static void stop() {
@@ -284,19 +297,52 @@ public class MacroManager {
                 advance();
             }
             case WAIT_FOR_GUI -> {
+                if (waitTimedOut(action)) return;
                 if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)) return;
                 if (screen.getMenu().containerId <= lastSyncId) return;
                 String want = action.text();
                 if (want != null && !want.isBlank() && !screen.getTitle().getString().toLowerCase(Locale.ROOT).contains(want.toLowerCase(Locale.ROOT))) return;
                 MainCommand.sendMessage(Component.literal("Found new GUI, continuing macro."), true);
-                currentIndex++;
+                advance();
+            }
+            case WAIT_FOR_GUI_CLOSE -> {
+                if (!(mc.gui.screen() instanceof AbstractContainerScreen<?>)) {
+                    advance();
+                    return;
+                }
+                if (waitTimedOut(action)) return;
+            }
+            case WAIT_FOR_TELEPORT -> {
+                int radius = action.count();
+                boolean teleported = teleportSeq > teleportSeqAtAction
+                    && lastTeleportDistance > 0.01
+                    && (radius <= 0 || lastTeleportDistance >= radius);
+                if (teleported) {
+                    MainCommand.sendMessage(Component.literal("Detected teleport, continuing macro."), true);
+                    advance();
+                    return;
+                }
+                if (waitTimedOut(action)) return;
             }
         }
+    }
+
+    private static boolean waitTimedOut(Macros.MacroAction action) {
+        if (tickCount - lastActionTick < action.waitTimeoutTicks()) return false;
+
+        if (ModSettings.showDebugMessages.getValue()) {
+            MainCommand.sendMessage(Component.literal("[Debug] ").withStyle(ChatFormatting.DARK_GRAY)
+                .append(Component.literal(runningMacroName + " ").withStyle(ChatFormatting.AQUA))
+                .append(Component.literal("wait timed out").withStyle(ChatFormatting.RED)), true);
+        }
+        advance();
+        return true;
     }
 
     private static void advance() {
         currentIndex++;
         waitingForFirstClick = false;
         lastActionTick = tickCount;
+        teleportSeqAtAction = teleportSeq;
     }
 }

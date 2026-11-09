@@ -4,6 +4,7 @@ import wtf.dupers.dupersunited.features.glitchutils.PacketLogger;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.features.macros.Macros;
+import wtf.dupers.dupersunited.features.macros.MacroManager;
 import wtf.dupers.dupersunited.modules.render.FreecamModule;
 import wtf.dupers.dupersunited.api.module.Module;
 import io.netty.channel.ChannelHandlerContext;
@@ -12,6 +13,8 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -66,9 +69,20 @@ public class ClientConnectionMixin {
             });
         }
 
-        if (packet instanceof ClientboundContainerClosePacket || packet instanceof ClientboundOpenScreenPacket) {
+        if (packet instanceof ClientboundPlayerPositionPacket position) {
             mc.execute(() -> {
-                if (Macros.getInstance().isRecording) {
+                if (mc.player == null) return;
+                Vec3 target = PositionMoveRotation.calculateAbsolute(
+                    PositionMoveRotation.of(mc.player), position.change(), position.relatives()
+                ).position();
+                MacroManager.onTeleport(target.distanceTo(mc.player.position()));
+            });
+        }
+
+        if (packet instanceof ClientboundContainerClosePacket || packet instanceof ClientboundOpenScreenPacket) {
+            boolean closed = packet instanceof ClientboundContainerClosePacket;
+            mc.execute(() -> {
+                if (closed && Macros.getInstance().isRecording) {
                     Macros.getInstance().registerCloseGui();
                 }
                 if (!deadGui && savedScreen != null) {
