@@ -35,7 +35,11 @@ public class Macros {
     // wait actions time out after this many ticks (30s) unless the action carries its own timeout
     public static final int DEFAULT_WAIT_TIMEOUT_TICKS = 600;
 
-    public record Macro(String name, int key, List<MacroAction> actions, String description, int version) {}
+    public record Macro(String name, int key, List<MacroAction> actions, String description, int version, String code) {
+        public Macro(String name, int key, List<MacroAction> actions, String description, int version) {
+            this(name, key, actions, description, version, null);
+        }
+    }
 
     public enum ActionKind {
         CLICK,
@@ -130,15 +134,27 @@ public class Macros {
         }
 
         public static MacroAction waitForGui(String title) {
-            return new MacroAction(ActionKind.WAIT_FOR_GUI, -1, null, 0, 0, DEFAULT_WAIT_TIMEOUT_TICKS, null, 0, title, 0, 0);
+            return waitForGui(title, DEFAULT_WAIT_TIMEOUT_TICKS);
+        }
+
+        public static MacroAction waitForGui(String title, int timeoutTicks) {
+            return new MacroAction(ActionKind.WAIT_FOR_GUI, -1, null, 0, 0, Math.max(0, timeoutTicks), null, 0, title, 0, 0);
         }
 
         public static MacroAction waitForGuiClose() {
-            return new MacroAction(ActionKind.WAIT_FOR_GUI_CLOSE, -1, null, 0, 0, DEFAULT_WAIT_TIMEOUT_TICKS, null, 0, null, 0, 0);
+            return waitForGuiClose(DEFAULT_WAIT_TIMEOUT_TICKS);
+        }
+
+        public static MacroAction waitForGuiClose(int timeoutTicks) {
+            return new MacroAction(ActionKind.WAIT_FOR_GUI_CLOSE, -1, null, 0, 0, Math.max(0, timeoutTicks), null, 0, null, 0, 0);
         }
 
         public static MacroAction waitForTeleport(int radius) {
-            return new MacroAction(ActionKind.WAIT_FOR_TELEPORT, -1, null, 0, Math.max(0, radius), DEFAULT_WAIT_TIMEOUT_TICKS, null, 0, null, 0, 0);
+            return waitForTeleport(radius, DEFAULT_WAIT_TIMEOUT_TICKS);
+        }
+
+        public static MacroAction waitForTeleport(int radius, int timeoutTicks) {
+            return new MacroAction(ActionKind.WAIT_FOR_TELEPORT, -1, null, 0, Math.max(0, radius), Math.max(0, timeoutTicks), null, 0, null, 0, 0);
         }
 
         public MacroAction withSinceLastMs(long ms) {
@@ -252,18 +268,6 @@ public class Macros {
         syncMacroKeybinds();
     }
 
-    public void appendAction(String name, MacroAction action) {
-        Macro existing = registeredMacros.get(name);
-        List<MacroAction> actions = existing == null ? new ArrayList<>() : new ArrayList<>(existing.actions());
-        actions.add(action);
-        int key = existing == null ? GLFW.GLFW_KEY_UNKNOWN : existing.key();
-        String description = existing == null ? null : existing.description();
-        Macro updated = new Macro(name, key, actions, description, MACRO_VERSION);
-        registeredMacros.put(name, updated);
-        saveMacroToDisk(updated);
-        syncMacroKeybinds();
-    }
-
     private boolean importChatMacros() {
         Path chatFile = SharedVariables.DIRECTORY.resolve("chatmacros.json");
         if (!Files.isRegularFile(chatFile)) return false;
@@ -301,8 +305,8 @@ public class Macros {
             if (actions.isEmpty()) continue;
             String target = registeredMacros.containsKey(name) ? getUniqueMacroName(name) : name;
             Macro macro = new Macro(target, key, actions, null, MACRO_VERSION);
+            if (!saveMacroToDisk(macro)) return false;
             registeredMacros.put(macro.name(), macro);
-            saveMacroToDisk(macro);
         }
         return true;
     }
@@ -409,7 +413,7 @@ public class Macros {
 
     public void recordTick() {
         if (!isRecording || waitingForTargetGui) return;
-        if (mc.player == null || mc.options == null) return;
+        if (mc.player == null) return;
         recordTickCount++;
 
         boolean attack = mc.options.keyAttack.isDown();
@@ -483,26 +487,38 @@ public class Macros {
             ? registeredMacros.get(currentMacroName).description()
             : null;
         Macro macro = new Macro(currentMacroName, existingKey, new ArrayList<>(currentClicks), existingDescription, MACRO_VERSION);
+        if (!saveMacroToDisk(macro)) {
+            MainCommand.sendMessage(Component.literal("Could not save the recording."), true);
+            return;
+        }
         registeredMacros.put(macro.name(), macro);
-        saveMacroToDisk(macro);
         syncMacroKeybinds();
     }
 
-    private void saveMacroToDisk(Macro macro) {
-        if (!Files.isDirectory(MACRO_DIR)) {
-            try {
-                Files.createDirectories(MACRO_DIR);
-            } catch (IOException e) {
-                LOGGER.error("Error creating macro directory.", e);
-                return;
-            }
-        }
+    public boolean isValidMacroName(String name) {
+        return name != null && !name.isBlank() && !name.contains("/") && !name.contains("\\")
+            && name.chars().noneMatch(Character::isISOControl);
+    }
 
-        try (Writer writer = Files.newBufferedWriter(MACRO_DIR.resolve(macro.name() + ".json"))) {
-            GSON.toJson(macro, writer);
-            LOGGER.info("Saved macro {}", macro.name());
+    private boolean saveMacroToDisk(Macro macro) {
+        if (!isValidMacroName(macro.name())) return false;
+
+        try {
+            Files.createDirectories(MACRO_DIR);
+            Path temporary = Files.createTempFile(MACRO_DIR, "macro-", ".tmp");
+            try {
+                try (Writer writer = Files.newBufferedWriter(temporary)) {
+                    GSON.toJson(macro, writer);
+                }
+                Files.move(temporary, MACRO_DIR.resolve(macro.name() + ".json"),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+            return true;
         } catch (IOException e) {
             LOGGER.error("Error saving macro", e);
+            return false;
         }
     }
 
@@ -513,9 +529,9 @@ public class Macros {
     }
 
     public boolean setMacroKey(Macro existing, int keyCode) {
-        Macro updated = new Macro(existing.name(), keyCode, existing.actions(), existing.description(), MACRO_VERSION);
+        Macro updated = new Macro(existing.name(), keyCode, existing.actions(), existing.description(), MACRO_VERSION, existing.code());
+        if (!saveMacroToDisk(updated)) return false;
         registeredMacros.put(existing.name(), updated);
-        saveMacroToDisk(updated);
         return true;
     }
 
@@ -523,9 +539,9 @@ public class Macros {
         Macro existing = registeredMacros.get(macroName);
         if (existing == null) return false;
 
-        Macro updated = new Macro(macroName, existing.key(), existing.actions(), description, MACRO_VERSION);
+        Macro updated = new Macro(macroName, existing.key(), existing.actions(), description, MACRO_VERSION, existing.code());
+        if (!saveMacroToDisk(updated)) return false;
         registeredMacros.put(macroName, updated);
-        saveMacroToDisk(updated);
         return true;
     }
 
@@ -563,8 +579,8 @@ public class Macros {
     public void createMacro(String name) {
         if (name == null || name.isBlank() || registeredMacros.containsKey(name)) return;
         Macro macro = new Macro(name, GLFW.GLFW_KEY_UNKNOWN, new ArrayList<>(), null, MACRO_VERSION);
+        if (!saveMacroToDisk(macro)) return;
         registeredMacros.put(macro.name(), macro);
-        saveMacroToDisk(macro);
         syncMacroKeybinds();
     }
 
@@ -575,18 +591,32 @@ public class Macros {
     }
 
     public boolean renameMacro(Macro existing, String newName) {
-        if (newName == null || newName.isBlank() || registeredMacros.containsKey(newName)) return false;
+        return saveMacroEdits(existing, newName, existing.actions(), existing.code());
+    }
+
+    public boolean saveMacroEdits(Macro existing, String newName, List<MacroAction> actions, String code) {
+        if (!isValidMacroName(newName) || !isValidMacroName(existing.name())) return false;
         String oldName = existing.name();
-        registeredMacros.remove(oldName);
-        syncMacroKeybinds();
-        try {
-            Files.deleteIfExists(MACRO_DIR.resolve(oldName + ".json"));
-        } catch (IOException e) {
-            LOGGER.error("Failed to delete macro", e);
+        boolean renamed = !oldName.equals(newName);
+        Path newFile = MACRO_DIR.resolve(newName + ".json");
+        if (renamed && (registeredMacros.containsKey(newName) || Files.exists(newFile))) return false;
+        Macro updated = new Macro(newName, existing.key(), new ArrayList<>(actions), existing.description(), MACRO_VERSION, code);
+        if (!saveMacroToDisk(updated)) return false;
+        if (renamed) {
+            try {
+                Files.deleteIfExists(MACRO_DIR.resolve(oldName + ".json"));
+            } catch (IOException e) {
+                LOGGER.error("Failed to remove original macro after saving {}", newName, e);
+                try {
+                    Files.deleteIfExists(newFile);
+                } catch (IOException cleanupError) {
+                    LOGGER.error("Failed to remove replacement macro {}", newName, cleanupError);
+                }
+                return false;
+            }
+            registeredMacros.remove(oldName);
         }
-        Macro renamed = new Macro(newName, existing.key(), existing.actions(), existing.description(), MACRO_VERSION);
-        registeredMacros.put(renamed.name(), renamed);
-        saveMacroToDisk(renamed);
+        registeredMacros.put(newName, updated);
         syncMacroKeybinds();
         return true;
     }
@@ -598,10 +628,7 @@ public class Macros {
     }
 
     public boolean setMacroActions(Macro existing, List<MacroAction> actions) {
-        Macro updated = new Macro(existing.name(), existing.key(), new ArrayList<>(actions), existing.description(), MACRO_VERSION);
-        registeredMacros.put(existing.name(), updated);
-        saveMacroToDisk(updated);
-        return true;
+        return saveMacroEdits(existing, existing.name(), actions, null);
     }
 
     public void toggleMacro(String macroName) {
@@ -611,6 +638,10 @@ public class Macros {
     }
 
     public void toggleMacro(Macro macro) {
+        if (macro.actions().isEmpty()) {
+            MainCommand.sendMessage(Component.literal("This macro has no actions. Add some in the macro editor first."), true);
+            return;
+        }
         if (MacroManager.isRunning() && MacroManager.getRunningName().equals(macro.name())) {
             MacroManager.stop();
             MainCommand.sendMessage(Component.literal("Macro ")
@@ -646,7 +677,6 @@ public class Macros {
         return registeredMacros.get(name);
     }
 
-    // File ops
     private List<Macro> deserializeMacros() {
         if (!Files.isDirectory(MACRO_DIR)) {
             return List.of();
@@ -665,50 +695,78 @@ public class Macros {
 
     private @Nullable Macro deserializeMacro(Path file) {
         try (Reader reader = Files.newBufferedReader(file)) {
-            JsonObject root = GSON.fromJson(reader, JsonObject.class);
-            if (root == null || !root.has("name")) return null;
-            String name = root.get("name").getAsString();
-            int fileVersion = root.has("version") && !root.get("version").isJsonNull() ? root.get("version").getAsInt() : 0;
-            if (fileVersion > MACRO_VERSION) {
-                incompatibleMacros.add(name);
-                return null;
-            }
-            int key = root.has("key") ? root.get("key").getAsInt() : GLFW.GLFW_KEY_UNKNOWN;
-            String description = root.has("description") && !root.get("description").isJsonNull() ? root.get("description").getAsString() : null;
-            List<MacroAction> actions = new ArrayList<>();
-            if (root.has("actions") && root.get("actions").isJsonArray()) {
-                for (JsonElement el : root.getAsJsonArray("actions")) {
-                    if (!el.isJsonObject()) continue;
-                    JsonObject obj = el.getAsJsonObject();
-                    String kind = obj.has("kind") && !obj.get("kind").isJsonNull() ? obj.get("kind").getAsString() : null;
-                    if ("CLICK_SLOT_SPAM".equals(kind)) {
-                        int slot = obj.has("slotId") ? obj.get("slotId").getAsInt() : -1;
-                        int count = obj.has("count") ? obj.get("count").getAsInt() : 0;
-                        int delay = obj.has("delay") ? obj.get("delay").getAsInt() : 0;
-                        for (int i = 0; i < Math.max(0, count); i++) {
-                            actions.add(MacroAction.click(slot, ContainerInput.PICKUP, 0).withSinceLastMs(i == 0 ? 0 : Math.max(0, delay)));
-                        }
-                    } else if ("SAVE_AND_CLOSE_GUI".equals(kind)) {
-                        actions.add(MacroAction.saveGui());
-                        actions.add(MacroAction.closeGui());
-                    } else if ("WAIT".equals(kind)) {
-                        MacroAction action = GSON.fromJson(el, MacroAction.class);
-                        actions.add(MacroAction.waitMs(Math.max(0, action.count())));
-                    } else {
-                        MacroAction action = GSON.fromJson(el, MacroAction.class);
-                        if (action.kind() == null) {
-                            action = MacroAction.click(action.slotId(), action.type() == null ? ContainerInput.PICKUP : action.type(), action.button());
-                        } else if (action.kind() == ActionKind.CLICK && action.slotId() == -19) {
-                            action = MacroAction.waitForGuiClose();
-                        }
-                        actions.add(action);
-                    }
-                }
-            }
-            return new Macro(name, key, actions, description, MACRO_VERSION);
+            return macroFromJson(GSON.fromJson(reader, JsonObject.class));
         } catch (IOException e) {
             LOGGER.error("Error deserializing macro", e);
             return null;
+        }
+    }
+
+    private @Nullable Macro macroFromJson(@Nullable JsonObject root) {
+        if (root == null || !root.has("name")) return null;
+        String name = root.get("name").getAsString();
+        int fileVersion = root.has("version") && !root.get("version").isJsonNull() ? root.get("version").getAsInt() : 0;
+        if (fileVersion > MACRO_VERSION) {
+            incompatibleMacros.add(name);
+            return null;
+        }
+        int key = root.has("key") ? root.get("key").getAsInt() : GLFW.GLFW_KEY_UNKNOWN;
+        String description = root.has("description") && !root.get("description").isJsonNull() ? root.get("description").getAsString() : null;
+        List<MacroAction> actions = new ArrayList<>();
+        if (root.has("actions") && root.get("actions").isJsonArray()) {
+            for (JsonElement el : root.getAsJsonArray("actions")) {
+                if (!el.isJsonObject()) continue;
+                JsonObject obj = el.getAsJsonObject();
+                String kind = obj.has("kind") && !obj.get("kind").isJsonNull() ? obj.get("kind").getAsString() : null;
+                if ("CLICK_SLOT_SPAM".equals(kind)) {
+                    int slot = obj.has("slotId") ? obj.get("slotId").getAsInt() : -1;
+                    int count = obj.has("count") ? obj.get("count").getAsInt() : 0;
+                    int delay = obj.has("delay") ? obj.get("delay").getAsInt() : 0;
+                    for (int i = 0; i < Math.max(0, count); i++) {
+                        actions.add(MacroAction.click(slot, ContainerInput.PICKUP, 0).withSinceLastMs(i == 0 ? 0 : Math.max(0, delay)));
+                    }
+                } else if ("SAVE_AND_CLOSE_GUI".equals(kind)) {
+                    actions.add(MacroAction.saveGui());
+                    actions.add(MacroAction.closeGui());
+                } else if ("WAIT".equals(kind)) {
+                    MacroAction action = GSON.fromJson(el, MacroAction.class);
+                    actions.add(MacroAction.waitMs(Math.max(0, action.count())));
+                } else {
+                    MacroAction action = GSON.fromJson(el, MacroAction.class);
+                    if (action.kind() == null) {
+                        action = MacroAction.click(action.slotId(), action.type() == null ? ContainerInput.PICKUP : action.type(), action.button());
+                    } else if (action.kind() == ActionKind.CLICK && action.slotId() == -19) {
+                        action = MacroAction.waitForGuiClose();
+                    }
+                    actions.add(action);
+                }
+            }
+        }
+        String code = root.has("code") && root.get("code").isJsonPrimitive() && root.getAsJsonPrimitive("code").isString()
+            ? root.get("code").getAsString() : null;
+        return new Macro(name, key, actions, description, MACRO_VERSION, code);
+    }
+
+    public @Nullable String exportJson(String name) {
+        Macro macro = registeredMacros.get(name);
+        return macro == null ? null : GSON.toJson(macro);
+    }
+
+    public boolean importJson(String name, String json) {
+        if (name == null || name.isBlank() || registeredMacros.containsKey(name)) return false;
+
+        try {
+            Macro parsed = macroFromJson(GSON.fromJson(json, JsonObject.class));
+            if (parsed == null) return false;
+
+            Macro imported = new Macro(name, GLFW.GLFW_KEY_UNKNOWN, parsed.actions(), parsed.description(), MACRO_VERSION, parsed.code());
+            if (!saveMacroToDisk(imported)) return false;
+            registeredMacros.put(name, imported);
+            syncMacroKeybinds();
+            return true;
+        } catch (Exception e) {
+            LOGGER.error("Error importing macro", e);
+            return false;
         }
     }
 
@@ -720,12 +778,13 @@ public class Macros {
 
     public boolean deleteMacro(Macro macro) {
         String name = macro.name();
-        registeredMacros.remove(name);
-        syncMacroKeybinds();
+        if (!isValidMacroName(name)) return false;
 
         Path file = MACRO_DIR.resolve(name + ".json");
         try {
             if (Files.deleteIfExists(file)) {
+                registeredMacros.remove(name);
+                syncMacroKeybinds();
                 LOGGER.info("Deleted macro: {}", name);
                 return true;
             } else {

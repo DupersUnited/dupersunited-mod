@@ -74,11 +74,9 @@ public abstract class MultiplayerScreenMixin extends Screen {
     @Unique
     private void dupersunited$updateButtonPositions() {
         if (dupersunited$accountsButton != null) {
-            dupersunited$accountsButton.visible = this.width >= 600;
             dupersunited$accountsButton.setPosition(dupersunited$accountsButtonX(), 3);
         }
         if (dupersunited$settingsButton != null) {
-            dupersunited$settingsButton.visible = this.width >= 600;
             dupersunited$settingsButton.setPosition(this.width - 85, this.height - 25);
         }
     }
@@ -90,14 +88,10 @@ public abstract class MultiplayerScreenMixin extends Screen {
                 _ -> mc.gui.setScreen(new AccountsScreen(this))
         ).bounds(dupersunited$accountsButtonX(), 3, 80, 20).build());
 
-        dupersunited$accountsButton.visible = this.width >= 600;
-
         dupersunited$settingsButton = this.addRenderableWidget(Button.builder(
             Component.literal("Settings"),
             _ -> mc.gui.setScreen(new ClickGui(this))
         ).bounds(this.width - 85, this.height - 25, 80, 20).build());
-
-        dupersunited$settingsButton.visible = this.width >= 600;
 
         dupersunited$lastWidth = this.width;
         dupersunited$lastHeight = this.height;
@@ -161,8 +155,6 @@ public abstract class MultiplayerScreenMixin extends Screen {
         dupersunited$updateButtonPositions();
 
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-
-        if (this.width < 600) return;
 
         String currentUsername = mc.getUser().getName();
         graphics.text(

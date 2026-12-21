@@ -106,7 +106,7 @@ public class MacroScreen extends Screen {
 
             Macros.getInstance().createMacro(finalName);
             Macros.Macro created = Macros.getInstance().getMacro(finalName);
-            if (created != null) mc.gui.setScreen(new MacroConfigScreen(this, created));
+            if (created != null) mc.gui.setScreen(new MacroEditorScreen(this, created));
             return true;
         }
 
@@ -116,7 +116,7 @@ public class MacroScreen extends Screen {
             if (ry + CELL - 5 < LIST_TOP || ry > getListBottom()) continue;
 
             if (mx >= x + PAD && mx <= x + w - PAD && my >= ry && my <= ry + CELL - 5) {
-                mc.gui.setScreen(new MacroConfigScreen(this, macros.get(i)));
+                mc.gui.setScreen(new MacroEditorScreen(this, macros.get(i)));
                 return true;
             }
         }

@@ -34,6 +34,8 @@ public class MacroManager {
     private static boolean paused = false;
     private static boolean stepOnce = false;
     private static int lastLoggedIndex = -1;
+    private static boolean verboseChat = false;
+    private static boolean chatOnly = false;
 
     private static int teleportSeq = 0;
     private static int teleportSeqAtAction = 0;
@@ -67,13 +69,34 @@ public class MacroManager {
         return switch (action.kind()) {
             case WAIT_TICKS -> Math.max(msToTicks(action.sinceLastMs()), action.count());
             case WAIT_MS -> Math.max(msToTicks(action.sinceLastMs()), msToTicks(action.count()));
-            default -> action.sinceLastMs() > 0
-                ? msToTicks(action.sinceLastMs())
-                : (waitingForFirstClick ? firstClickDelayTicks() : clickIntervalTicks());
+            default -> {
+                if (action.sinceLastMs() > 0) yield msToTicks(action.sinceLastMs());
+                if (!waitingForFirstClick) yield clickIntervalTicks();
+                yield chatOnly && action.kind() == Macros.ActionKind.SEND_CHAT ? 0 : firstClickDelayTicks();
+            }
         };
     }
 
+    public static boolean startVerboseChatMacro(Macros.Macro macro) {
+        if (macro.actions().isEmpty() || !isChatOnly(macro.actions())) return false;
+        startMacro(macro.name(), macro.actions());
+        verboseChat = true;
+        return true;
+    }
+
+    private static boolean isChatOnly(List<Macros.MacroAction> steps) {
+        for (Macros.MacroAction action : steps) {
+            switch (action.kind()) {
+                case SEND_CHAT, WAIT_TICKS, WAIT_MS -> {}
+                default -> { return false; }
+            }
+        }
+        return true;
+    }
+
     public static void startMacro(String name, List<Macros.MacroAction> steps) {
+        verboseChat = false;
+        chatOnly = isChatOnly(steps);
         runningMacroName = name;
         activeSequence = new ArrayList<>(steps);
         currentIndex = 0;
@@ -244,6 +267,7 @@ public class MacroManager {
             case SEND_CHAT -> {
                 if (mc.getConnection() != null && action.text() != null) {
                     mc.getConnection().sendChat(action.text());
+                    logChatStep("chat " + action.text());
                 }
                 advance();
             }
@@ -253,7 +277,11 @@ public class MacroManager {
                 }
                 advance();
             }
-            case WAIT_TICKS, WAIT_MS -> advance();
+            case WAIT_TICKS, WAIT_MS -> {
+                String name = action.kind() == Macros.ActionKind.WAIT_TICKS ? "wait" : "waitms";
+                logChatStep(name + " " + action.count());
+                advance();
+            }
             case LOOK -> {
                 mc.player.setYRot(action.yaw());
                 mc.player.setXRot(action.pitch());
@@ -325,6 +353,13 @@ public class MacroManager {
                 if (waitTimedOut(action)) return;
             }
         }
+    }
+
+    private static void logChatStep(String action) {
+        if (!verboseChat) return;
+        int step = currentIndex + 1;
+        MainCommand.sendMessage(Component.literal("[" + runningMacroName + " " + step
+            + "/" + activeSequence.size() + "] " + action), true);
     }
 
     private static boolean waitTimedOut(Macros.MacroAction action) {

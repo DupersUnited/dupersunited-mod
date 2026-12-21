@@ -3,8 +3,6 @@ package wtf.dupers.dupersunited.commands.subcommands;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
@@ -12,10 +10,15 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.network.chat.Component;
+import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.api.command.Command;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.features.macros.MacroManager;
+import wtf.dupers.dupersunited.features.screens.macroscreen.MacroEditorScreen;
+import wtf.dupers.dupersunited.features.screens.macroscreen.MacroScreen;
+
+import static wtf.dupers.dupersunited.MainClient.mc;
 
 public final class MacroCommand extends Command {
     public MacroCommand() {
@@ -27,11 +30,6 @@ public final class MacroCommand extends Command {
             Macros.getInstance().getMacroNames().forEach(sb::suggest);
             return sb.buildFuture();
         };
-    }
-
-    private static void added(String what, String name) {
-        MainCommand.sendMessage(Component.literal("Added " + what + " to ")
-            .append(Component.literal(name).withStyle(ChatFormatting.AQUA)), true);
     }
 
     @Override
@@ -71,136 +69,46 @@ public final class MacroCommand extends Command {
                             .append(Component.literal(".")), true);
                         return 1;
                     })))
-            .then(literal("add")
-                .then(argument("name", StringArgumentType.word())
-                    .suggests(macroNames())
-                    .then(literal("wait")
-                        .then(argument("ticks", IntegerArgumentType.integer(0, 72000))
-                            .executes(ctx -> {
-                                String name = StringArgumentType.getString(ctx, "name");
-                                Macros.getInstance().appendAction(name, Macros.MacroAction.waitTicks(IntegerArgumentType.getInteger(ctx, "ticks")));
-                                added("wait", name);
-                                return 1;
-                            })))
-                    .then(literal("waitms")
-                        .then(argument("ms", IntegerArgumentType.integer(0, 3600000))
-                            .executes(ctx -> {
-                                String name = StringArgumentType.getString(ctx, "name");
-                                Macros.getInstance().appendAction(name, Macros.MacroAction.waitMs(IntegerArgumentType.getInteger(ctx, "ms")));
-                                added("wait", name);
-                                return 1;
-                            })))
-                    .then(literal("chat")
-                        .then(argument("text", StringArgumentType.greedyString())
-                            .executes(ctx -> {
-                                String name = StringArgumentType.getString(ctx, "name");
-                                Macros.getInstance().appendAction(name, Macros.MacroAction.sendChat(StringArgumentType.getString(ctx, "text")));
-                                added("chat", name);
-                                return 1;
-                            })))
-                    .then(literal("command")
-                        .then(argument("text", StringArgumentType.greedyString())
-                            .executes(ctx -> {
-                                String name = StringArgumentType.getString(ctx, "name");
-                                String text = StringArgumentType.getString(ctx, "text");
-                                Macros.getInstance().appendAction(name, Macros.MacroAction.sendCommand(text.startsWith("/") ? text.substring(1) : text));
-                                added("command", name);
-                                return 1;
-                            })))
-                    .then(literal("look")
-                        .then(argument("yaw", FloatArgumentType.floatArg(-180, 180))
-                            .then(argument("pitch", FloatArgumentType.floatArg(-90, 90))
-                                .executes(ctx -> {
-                                    String name = StringArgumentType.getString(ctx, "name");
-                                    Macros.getInstance().appendAction(name, Macros.MacroAction.look(FloatArgumentType.getFloat(ctx, "yaw"), FloatArgumentType.getFloat(ctx, "pitch")));
-                                    added("look", name);
-                                    return 1;
-                                }))))
-                    .then(literal("use")
-                        .executes(ctx -> {
-                            String name = StringArgumentType.getString(ctx, "name");
-                            Macros.getInstance().appendAction(name, Macros.MacroAction.useItem());
-                            added("use", name);
-                            return 1;
-                        }))
-                    .then(literal("attack")
-                        .executes(ctx -> {
-                            String name = StringArgumentType.getString(ctx, "name");
-                            Macros.getInstance().appendAction(name, Macros.MacroAction.attack());
-                            added("attack", name);
-                            return 1;
-                        }))
-                    .then(literal("disconnect")
-                        .executes(ctx -> {
-                            String name = StringArgumentType.getString(ctx, "name");
-                            Macros.getInstance().appendAction(name, Macros.MacroAction.disconnect(null));
-                            added("disconnect", name);
-                            return 1;
-                        })
-                        .then(argument("reason", StringArgumentType.greedyString())
-                            .executes(ctx -> {
-                                String name = StringArgumentType.getString(ctx, "name");
-                                Macros.getInstance().appendAction(name, Macros.MacroAction.disconnect(StringArgumentType.getString(ctx, "reason")));
-                                MainCommand.sendMessage(Component.literal("Added disconnect to ")
-                                    .append(Component.literal(name).withStyle(ChatFormatting.AQUA)), true);
-                                return 1;
-                            })))
-                    .then(literal("closegui")
-                        .executes(ctx -> {
-                            String name = StringArgumentType.getString(ctx, "name");
-                            Macros.getInstance().appendAction(name, Macros.MacroAction.closeGui());
-                            added("closegui", name);
-                            return 1;
-                        }))
-                    .then(literal("connect")
-                        .then(argument("address", StringArgumentType.greedyString())
-                            .executes(ctx -> {
-                                String name = StringArgumentType.getString(ctx, "name");
-                                Macros.getInstance().appendAction(name, Macros.MacroAction.connect(StringArgumentType.getString(ctx, "address")));
-                                added("connect", name);
-                                return 1;
-                            })))
-                    .then(literal("waitforgui")
-                        .executes(ctx -> {
-                            String name = StringArgumentType.getString(ctx, "name");
-                            Macros.getInstance().appendAction(name, Macros.MacroAction.waitForGui(null));
-                            added("waitforgui", name);
-                            return 1;
-                        })
-                        .then(argument("title", StringArgumentType.greedyString())
-                            .executes(ctx -> {
-                                String name = StringArgumentType.getString(ctx, "name");
-                                Macros.getInstance().appendAction(name, Macros.MacroAction.waitForGui(StringArgumentType.getString(ctx, "title")));
-                                added("waitforgui", name);
-                                return 1;
-                            })))
-                    .then(literal("waitforguiclose")
-                        .executes(ctx -> {
-                            String name = StringArgumentType.getString(ctx, "name");
-                            Macros.getInstance().appendAction(name, Macros.MacroAction.waitForGuiClose());
-                            added("waitforguiclose", name);
-                            return 1;
-                        }))
-                    .then(literal("waitforteleport")
-                        .executes(ctx -> {
-                            String name = StringArgumentType.getString(ctx, "name");
-                            Macros.getInstance().appendAction(name, Macros.MacroAction.waitForTeleport(0));
-                            added("waitforteleport", name);
-                            return 1;
-                        })
-                        .then(argument("radius", IntegerArgumentType.integer(0, 256))
-                            .executes(ctx -> {
-                                String name = StringArgumentType.getString(ctx, "name");
-                                Macros.getInstance().appendAction(name, Macros.MacroAction.waitForTeleport(IntegerArgumentType.getInteger(ctx, "radius")));
-                                added("waitforteleport", name);
-                                return 1;
-                            })))))
-            .then(literal("run")
+            .then(literal("edit")
+                .executes(ctx -> {
+                    SharedVariables.screenToOpen = new MacroScreen(null);
+                    return 1;
+                })
                 .then(argument("name", StringArgumentType.word())
                     .suggests(macroNames())
                     .executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");
-                        Macros.getInstance().runMacro(name);
+                        Macros macros = Macros.getInstance();
+                        if (macros.getMacro(name) == null) macros.createMacro(name);
+                        Macros.Macro macro = macros.getMacro(name);
+                        if (macro == null) return 0;
+                        SharedVariables.screenToOpen = new MacroEditorScreen(null, macro);
+                        return 1;
+                    })))
+            .then(literal("run")
+                .then(argument("name", StringArgumentType.word())
+                    .suggests(macroNames())
+                    .then(literal("verbose").executes(ctx -> {
+                        String name = StringArgumentType.getString(ctx, "name");
+                        Macros.Macro macro = Macros.getInstance().getMacro(name);
+                        if (macro == null || !MacroManager.startVerboseChatMacro(macro)) {
+                            ctx.getSource().sendError(Component.literal("Choose a nonempty macro containing only chat, wait, and waitms actions."));
+                            return 0;
+                        }
+                        return 1;
+                    }))
+                    .executes(ctx -> {
+                        String name = StringArgumentType.getString(ctx, "name");
+                        Macros.Macro macro = Macros.getInstance().getMacro(name);
+                        if (macro == null) {
+                            ctx.getSource().sendError(Component.literal("Macro not found: " + name));
+                            return 0;
+                        }
+                        if (macro.actions().isEmpty()) {
+                            ctx.getSource().sendError(Component.literal("This macro has no actions. Add some in the macro editor first."));
+                            return 0;
+                        }
+                        Macros.getInstance().runMacro(macro);
                         MainCommand.sendMessage(Component.literal("Macro ")
                             .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
                             .append(Component.literal(" has been "))
@@ -244,6 +152,35 @@ public final class MacroCommand extends Command {
                         String name = StringArgumentType.getString(ctx, "name");
                         Macros.getInstance().deleteMacro(name);
                         MainCommand.sendMessage(Component.literal("Deleted macro ")
+                            .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
+                            .append(Component.literal(".")), true);
+                        return 1;
+                    })))
+            .then(literal("export")
+                .then(argument("name", StringArgumentType.word())
+                    .suggests(macroNames())
+                    .executes(ctx -> {
+                        String name = StringArgumentType.getString(ctx, "name");
+                        String json = Macros.getInstance().exportJson(name);
+                        if (json == null) {
+                            MainCommand.sendMessage(Component.literal("No macro named " + name + ".").withStyle(ChatFormatting.RED), true);
+                            return 0;
+                        }
+                        mc.keyboardHandler.setClipboard(json);
+                        MainCommand.sendMessage(Component.literal("Copied ")
+                            .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
+                            .append(Component.literal(" JSON to clipboard.")), true);
+                        return 1;
+                    })))
+            .then(literal("import")
+                .then(argument("name", StringArgumentType.word())
+                    .executes(ctx -> {
+                        String name = StringArgumentType.getString(ctx, "name");
+                        if (!Macros.getInstance().importJson(name, mc.keyboardHandler.getClipboard())) {
+                            MainCommand.sendMessage(Component.literal("Import failed: clipboard is not valid macro JSON, or the name is taken.").withStyle(ChatFormatting.RED), true);
+                            return 0;
+                        }
+                        MainCommand.sendMessage(Component.literal("Imported macro ")
                             .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
                             .append(Component.literal(".")), true);
                         return 1;

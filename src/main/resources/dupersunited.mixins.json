@@ -9,6 +9,7 @@
     "accessor.HandledScreenAccessor",
     "accessor.KeyBindingAccessor",
     "accessor.MinecraftClientAccessor",
+    "accessor.MultiLineEditBoxAccessor",
     "accessor.PlayerMoveC2SPacketAccessor",
     "accessor.ScreenAccessor",
     "accessor.GuiAccessor",
