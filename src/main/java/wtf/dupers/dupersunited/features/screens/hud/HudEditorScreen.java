@@ -10,13 +10,15 @@ import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.features.glitchutils.SaveGuiManager;
 import wtf.dupers.dupersunited.features.macrogui.MacroManager;
 import wtf.dupers.dupersunited.features.screens.TPSDisplay;
+import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
+import wtf.dupers.dupersunited.features.screens.ui.Ui;
 import wtf.dupers.dupersunited.modules.glitcha.TpsCounterModule;
 import wtf.dupers.dupersunited.modules.render.HudModule;
 import wtf.dupers.dupersunited.modules.render.WatermarkModule;
 
 import java.util.List;
 
-public class HudEditorScreen extends Screen {
+public class HudEditorScreen extends DuScreen {
 
     public static final HudElement WATERMARK = new HudElement("Watermark", 4, 4);
     public static final HudElement MACRO = new HudElement("Macro", 4, 21);
@@ -35,8 +37,8 @@ public class HudEditorScreen extends Screen {
     private HudElement dragging = null;
     private int offX, offY;
 
-    public HudEditorScreen() {
-        super(Component.literal("HUD Editor"));
+    public HudEditorScreen(Screen parent) {
+        super(Component.literal("HUD Editor"), parent, "HUD");
     }
 
     private int snap(int value) {
@@ -89,6 +91,7 @@ public class HudEditorScreen extends Screen {
                 .append(Component.literal(" to close").withStyle(ChatFormatting.GRAY)),
             width / 2, height - 14, 0xFFFFFFFF);
 
+        Ui.drawTabs(graphics, font, width, mouseX, mouseY, "HUD");
         super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 
@@ -106,6 +109,7 @@ public class HudEditorScreen extends Screen {
     // IGNORE THE HORRIBLE CODE IT DOES THE JOB FUCK YOU VINZY
     @Override
     public boolean mouseClicked(MouseButtonEvent click, boolean bl) {
+        if (super.mouseClicked(click, bl)) return true;
         if (click.button() == 0) {
             int btnX = width / 2 - RESET_W / 2;
             int btnY = height - 28;
@@ -126,7 +130,7 @@ public class HudEditorScreen extends Screen {
                 }
             }
         }
-        return super.mouseClicked(click, bl);
+        return false;
     }
 
     @Override
@@ -194,13 +198,8 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public void onClose() {
+    public void removed() {
         ConfigManager.save();
-        super.onClose();
-    }
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
+        super.removed();
     }
 }

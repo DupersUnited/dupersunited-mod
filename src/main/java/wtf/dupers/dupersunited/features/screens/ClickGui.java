@@ -9,15 +9,10 @@ import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.NonNull;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.features.ConfigManager;
-import wtf.dupers.dupersunited.features.screens.hud.HudEditorScreen;
-import wtf.dupers.dupersunited.features.screens.macroscreen.ChatMacroScreen;
-import wtf.dupers.dupersunited.features.screens.mainmenu.KeybindScreen;
 import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
 import wtf.dupers.dupersunited.features.screens.ui.Theme;
 import wtf.dupers.dupersunited.features.screens.ui.Ui;
 import wtf.dupers.dupersunited.features.account.AccountsScreen;
-import wtf.dupers.dupersunited.api.keybind.Keybind;
-import wtf.dupers.dupersunited.keybinds.KeybindManager;
 import wtf.dupers.dupersunited.api.module.Module;
 import wtf.dupers.dupersunited.api.module.settings.*;
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
@@ -26,7 +21,6 @@ import it.unimi.dsi.fastutil.objects.Object2BooleanMap;
 import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2i;
 import org.lwjgl.glfw.GLFW;
 
@@ -46,14 +40,12 @@ public class ClickGui extends DuScreen {
     private static final int PANEL_TOP = 30;
 
     private final List<Panel> panels = new ArrayList<>();
-    private HudPanel hudPanel;
 
     // <user customization>
     public static final Map<String, String> customCategories = new LinkedHashMap<>();
     public static final Map<String, Vector2i> categoryPositions = new HashMap<>();
     public static final Map<String, Set<String>> categoryExpandedModules = new HashMap<>();
     public static final Object2BooleanMap<String> categoryCollapsed = new Object2BooleanOpenHashMap<>();
-    public static @Nullable Vector2i hudPanelPosition = null;
     // </user customization>
 
     private Panel focusedPanel = null;
@@ -64,7 +56,6 @@ public class ClickGui extends DuScreen {
 
     private String hoveredDescription = null;
     private String rebindingModule = null;
-    private Keybind rebindingKeybind = null;
     private String searchQuery = "";
     private boolean searchFocused = false;
 
@@ -215,100 +206,6 @@ public class ClickGui extends DuScreen {
 
     private boolean isFocused(Panel panel, String modName, String setName) {
         return panel == focusedPanel && modName.equals(focusedMod) && setName.equals(focusedSet);
-    }
-
-    private String getKeyName(int key) {
-        if (key == GLFW.GLFW_KEY_UNKNOWN) return "NONE";
-        if (key >= 0 && key <= 7) return "MB" + (key + 1);
-        String name = GLFW.glfwGetKeyName(key, 0);
-        return name != null ? name.toUpperCase() : "K" + key;
-    }
-
-    private class HudPanel {
-        int x, y;
-        boolean dragging;
-        int dox, doy;
-
-        HudPanel(int x, int y) {
-            if (hudPanelPosition == null) hudPanelPosition = new Vector2i(x, y);
-            this.x = hudPanelPosition.x();
-            this.y = hudPanelPosition.y();
-        }
-
-        void draw(GuiGraphicsExtractor graphics, int mx, int my) {
-            int ph = HEADER_H + MOD_H * 3;
-            Ui.shadow(graphics, x, y, PW, ph);
-            Ui.box(graphics, x, y, PW, ph);
-            Ui.header(graphics, x, y, PW, HEADER_H);
-            if (PRIDE) graphics.text(font, prideStyle("Configs"), x + PAD, y + (HEADER_H - 7) / 2, -1);
-            else graphics.text(font, "Configs", x + PAD, y + (HEADER_H - 7) / 2, Theme.text);
-            int ry = y + HEADER_H;
-
-            hudRow(graphics, "Edit HUD", Theme.info, ry, mx, my);
-            ry += MOD_H;
-            hudRow(graphics, "Keybinds", Theme.info, ry, mx, my);
-            ry += MOD_H;
-            hudRow(graphics, "ChatMacros", Theme.info, ry, mx, my);
-
-            Keybind kb = KeybindManager.getRegisteredKeybinds().get("keybinds");
-            if (kb != null) {
-                String kbStr = (kb == rebindingKeybind) ? "..." : "[" + getKeyName(kb.getKeyCode()) + "]";
-                int kbW = font.width(kbStr);
-                graphics.text(font, kbStr, x + PW - PAD - kbW, ry + 3, Theme.dim, false);
-            }
-        }
-
-        void hudRow(GuiGraphicsExtractor graphics, String label, int color, int ry, int mx, int my) {
-            boolean hov = mx >= x && mx < x + PW && my >= ry && my < ry + MOD_H;
-            if (hov) graphics.fill(x, ry, x + PW, ry + MOD_H, Theme.hover);
-            graphics.fill(x, ry, x + 2, ry + MOD_H, PRIDE ? C_PRIDE_1 : color);
-            if (PRIDE) graphics.text(font, transStyle(label), x + PAD + 2, ry + 3, -1, false);
-            else graphics.text(font, label, x + PAD + 2, ry + 3, color, false);
-        }
-
-        boolean mouseClicked(int mx, int my, int btn) {
-            if (mx < x || mx >= x + PW) return false;
-            if (my >= y && my < y + HEADER_H && btn == 0) {
-                dragging = true;
-                dox = mx - x;
-                doy = my - y;
-                return true;
-            }
-            int ry = y + HEADER_H;
-            if (my >= ry && my < ry + MOD_H && btn == 0) {
-                mc.gui.setScreen(new HudEditorScreen());
-                return true;
-            }
-            ry += MOD_H;
-            if (my >= ry && my < ry + MOD_H) {
-                if (btn == 0) {
-                    mc.gui.setScreen(new KeybindScreen(ClickGui.this));
-                    return true;
-                }
-                if (btn == 2 || btn == 1) {
-                    rebindingKeybind = KeybindManager.getRegisteredKeybinds().get("keybinds");
-                    return true;
-                }
-            }
-            ry += MOD_H;
-            if (my >= ry && my < ry + MOD_H && btn == 0) {
-                mc.gui.setScreen(new ChatMacroScreen(ClickGui.this));
-                return true;
-            }
-            return false;
-        }
-
-        void mouseDragged(int mx, int my) {
-            if (dragging) {
-                x = mx - dox;
-                y = my - doy;
-                if (hudPanelPosition != null) hudPanelPosition.set(x, y);
-            }
-        }
-
-        void mouseReleased() {
-            dragging = false;
-        }
     }
 
     private class Panel {
@@ -748,17 +645,6 @@ public class ClickGui extends DuScreen {
             heights.put(col, panel.y + panel.height());
             col++;
         }
-
-        if (hudPanel == null) {
-            int x = 6 + col * (PW + 4);
-            if (x + PW > maxWidth) {
-                col = 0;
-                x = 6;
-            }
-            int y = PANEL_TOP + heights.getOrDefault(col, 2);
-
-            hudPanel = new HudPanel(x, y);
-        }
     }
 
     private void drawSearchBar(GuiGraphicsExtractor graphics, int mx, int my) {
@@ -805,20 +691,20 @@ public class ClickGui extends DuScreen {
 
     @Override
     public void extractRenderState(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        drawStructure(graphics, mouseX, mouseY);
+        Ui.dim(graphics, width, height);
         drawSearchBar(graphics, mouseX, mouseY);
         hoveredDescription = null;
         Panel top = null;
         for (Panel p : panels) if (p.dragging) top = p;
         for (Panel p : panels) if (p != top) p.draw(graphics, mouseX, mouseY);
         if (top != null) top.draw(graphics, mouseX, mouseY);
-        hudPanel.draw(graphics, mouseX, mouseY);
         if (hoveredDescription != null && !hoveredDescription.isEmpty()) {
             int tw = font.width(hoveredDescription);
             int tx = mouseX + 10, ty = mouseY + 10;
             Ui.box(graphics, tx - 3, ty - 3, tw + 6, 16, Theme.header, Theme.border);
             graphics.text(font, hoveredDescription, tx, ty + 1, Theme.text, false);
         }
+        Ui.drawTabs(graphics, font, width, mouseX, mouseY, "Modules");
         super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 
@@ -828,18 +714,18 @@ public class ClickGui extends DuScreen {
         int my = (int) click.y();
         int btn = click.button();
 
-        if (rebindingKeybind != null) {
-            rebindingKeybind.setKeyCode(btn);
-            rebindingKeybind = null;
-            return true;
-        }
-
         if (rebindingModule != null && focusedSet != null) {
             Module mod = MainClient.MODULE_MANAGER.getModuleByName(rebindingModule);
             if (mod != null) {
                 Setting<?> s = mod.getSettingByName(focusedSet);
                 if (s instanceof BindSetting bs) {
-                    boolean hitAnyPanel = mx >= hudPanel.x && mx <= hudPanel.x + PW && my >= hudPanel.y && my <= hudPanel.y + (HEADER_H + MOD_H * 2);
+                    boolean hitAnyPanel = false;
+                    for (Panel p : panels) {
+                        if (mx >= p.x && mx <= p.x + PW && my >= p.y && my <= p.y + p.height()) {
+                            hitAnyPanel = true;
+                            break;
+                        }
+                    }
 
                     if (!hitAnyPanel) {
                         for (Panel p : panels) {
@@ -865,6 +751,11 @@ public class ClickGui extends DuScreen {
             return true;
         }
 
+        if (Ui.tabHit(width, mx, my) >= 0) {
+            clearFocus();
+            return super.mouseClicked(click, doubled);
+        }
+
         int sw = PW + 20, sh = HEADER_H;
         int sx = (this.width - sw) / 2;
         int sy = this.height - 30;
@@ -886,8 +777,6 @@ public class ClickGui extends DuScreen {
             return true;
         }
 
-        if (hudPanel.mouseClicked(mx, my, btn)) return true;
-
         for (int i = panels.size() - 1; i >= 0; i--) {
             if (panels.get(i).mouseClicked(mx, my, btn)) {
                 panels.add(panels.remove(i));
@@ -901,14 +790,12 @@ public class ClickGui extends DuScreen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
-        hudPanel.mouseDragged((int) click.x(), (int) click.y());
         panels.forEach(p -> p.mouseDragged((int) click.x(), (int) click.y()));
         return super.mouseDragged(click, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(@NonNull MouseButtonEvent click) {
-        hudPanel.mouseReleased();
         panels.forEach(Panel::mouseReleased);
         return super.mouseReleased(click);
     }
@@ -916,16 +803,6 @@ public class ClickGui extends DuScreen {
     @Override
     public boolean keyPressed(KeyEvent input) {
         int keyCode = input.input();
-
-        if (rebindingKeybind != null) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
-                rebindingKeybind.setKeyCode(GLFW.GLFW_KEY_UNKNOWN);
-            } else {
-                rebindingKeybind.setKeyCode(keyCode);
-            }
-            rebindingKeybind = null;
-            return true;
-        }
 
         if (rebindingModule != null) {
             if (focusedSet != null) {
