@@ -6,15 +6,14 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import wtf.dupers.dupersunited.features.chatmacros.ChatMacro;
-import wtf.dupers.dupersunited.features.chatmacros.ChatMacroManager;
+import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.utils.ColorUtil;
 import org.lwjgl.glfw.GLFW;
 import java.util.*;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
-public class ChatMacroScreen extends Screen {
+public class MacroScreen extends Screen {
     private final Screen parent;
     private static final int CELL = 30, PAD = 10;
 
@@ -22,7 +21,7 @@ public class ChatMacroScreen extends Screen {
     private static final int LIST_TOP = 70;
     private static final int LIST_BOTTOM_MARGIN = 10;
 
-    public ChatMacroScreen(Screen parent) {
+    public MacroScreen(Screen parent) {
         super(Component.literal("Macro Manager"));
         this.parent = parent;
     }
@@ -37,19 +36,25 @@ public class ChatMacroScreen extends Screen {
         return Math.max(0, totalHeight - visibleHeight);
     }
 
+    private List<Macros.Macro> macros() {
+        return Macros.getInstance().getRegisteredMacros().values().stream()
+            .sorted(Comparator.comparing(Macros.Macro::name))
+            .toList();
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         super.extractMenuBackground(graphics);
         int w = 300, x = (width - w) / 2;
 
         graphics.fill(x, 10, x + w, height - 10, ColorUtil.DEEP_SAPPHIRE);
-        graphics.centeredText(font, Component.literal("CHATMACRO MANAGER").withStyle(ChatFormatting.BOLD), x + w/2, 20, 0xFFFFFFFF);
+        graphics.centeredText(font, Component.literal("MACRO MANAGER").withStyle(ChatFormatting.BOLD), x + w/2, 20, 0xFFFFFFFF);
 
         boolean hovNew = mouseX >= x + PAD && mouseX <= x + w - PAD && mouseY >= 40 && mouseY <= 60;
         graphics.fill(x + PAD, 40, x + w - PAD, 60, hovNew ? 0x66CDD6F4 : ColorUtil.FADED_INDIGO);
         graphics.centeredText(font, Component.literal("Create New Macro").withStyle(ChatFormatting.AQUA), x + w/2, 45, 0xFFFFFFFF);
 
-        List<ChatMacro> macros = new ArrayList<>(ChatMacroManager.getMacros().values());
+        List<Macros.Macro> macros = macros();
 
         graphics.enableScissor(x + PAD, LIST_TOP, x + w - PAD, getListBottom());
 
@@ -58,12 +63,12 @@ public class ChatMacroScreen extends Screen {
 
             if (ry + CELL - 5 < LIST_TOP || ry > getListBottom()) continue;
 
-            ChatMacro m = macros.get(i);
+            Macros.Macro m = macros.get(i);
             boolean hov = mouseX >= x + PAD && mouseX <= x + w - PAD && mouseY >= ry && mouseY <= ry + CELL - 5;
 
             graphics.fill(x + PAD, ry, x + w - PAD, ry + CELL - 5, hov ? 0x44CDD6F4 : ColorUtil.DEEP_INDIGO);
-            graphics.text(font, m.getName(), x + PAD + 10, ry + 6, 0xFFFFFFFF);
-            graphics.text(font, Component.literal(getBindName(m.getKeyCode())).withStyle(ChatFormatting.GRAY), x + w - 70, ry + 6, 0xFFFFFFFF);
+            graphics.text(font, m.name(), x + PAD + 10, ry + 6, 0xFFFFFFFF);
+            graphics.text(font, Component.literal(getBindName(m.key())).withStyle(ChatFormatting.GRAY), x + w - 70, ry + 6, 0xFFFFFFFF);
         }
 
         graphics.disableScissor();
@@ -78,7 +83,7 @@ public class ChatMacroScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        List<ChatMacro> macros = new ArrayList<>(ChatMacroManager.getMacros().values());
+        List<Macros.Macro> macros = macros();
         double maxScroll = getMaxScroll(macros.size());
         scrollOffset = Math.max(0, Math.min(scrollOffset - verticalAmount * CELL, maxScroll));
         return true;
@@ -94,24 +99,24 @@ public class ChatMacroScreen extends Screen {
             String finalName = baseName;
             int count = 1;
 
-            while (ChatMacroManager.getMacros().containsKey(finalName.toLowerCase(Locale.ROOT))) {
+            while (Macros.getInstance().getRegisteredMacros().containsKey(finalName)) {
                 finalName = baseName + " " + count;
                 count++;
             }
 
-            ChatMacro newMacro = new ChatMacro(finalName, new ArrayList<>(), GLFW.GLFW_KEY_UNKNOWN);
-            ChatMacroManager.addMacro(newMacro.getName(), newMacro.getMessages(), newMacro.getKeyCode(), true);
-            mc.gui.setScreen(new ChatMacroConfigScreen(this, newMacro));
+            Macros.getInstance().createMacro(finalName);
+            Macros.Macro created = Macros.getInstance().getMacro(finalName);
+            if (created != null) mc.gui.setScreen(new MacroEditorScreen(this, created));
             return true;
         }
 
-        List<ChatMacro> macros = new ArrayList<>(ChatMacroManager.getMacros().values());
+        List<Macros.Macro> macros = macros();
         for (int i = 0; i < macros.size(); i++) {
             int ry = (int) (LIST_TOP + (i * CELL) - scrollOffset);
             if (ry + CELL - 5 < LIST_TOP || ry > getListBottom()) continue;
 
             if (mx >= x + PAD && mx <= x + w - PAD && my >= ry && my <= ry + CELL - 5) {
-                mc.gui.setScreen(new ChatMacroConfigScreen(this, macros.get(i)));
+                mc.gui.setScreen(new MacroEditorScreen(this, macros.get(i)));
                 return true;
             }
         }
