@@ -4,6 +4,7 @@ import wtf.dupers.dupersunited.features.glitchutils.PacketLogger;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.features.macrogui.GuiMacro;
+import wtf.dupers.dupersunited.features.glitchutils.PacketPauseManager;
 import wtf.dupers.dupersunited.modules.render.FreecamModule;
 import wtf.dupers.dupersunited.api.module.Module;
 import io.netty.channel.ChannelHandlerContext;
@@ -23,8 +24,14 @@ import static wtf.dupers.dupersunited.features.glitchutils.SaveGuiManager.savedS
 
 @Mixin(Connection.class)
 public class ClientConnectionMixin {
-    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;)V", at = @At("HEAD"))
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;)V", at = @At("HEAD"), cancellable = true)
     private void onSend(Packet<?> packet, CallbackInfo ci) {
+        if (PacketPauseManager.shouldPause(packet)) {
+            PacketPauseManager.queue(packet);
+            ci.cancel();
+            return;
+        }
+
         for (Module module : MainClient.MODULE_MANAGER.modules()) {
             if (module.isEnabled()) module.onPacketSend(packet);
         }

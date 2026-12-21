@@ -1,7 +1,12 @@
 package wtf.dupers.dupersunited.features.glitchutils;
 
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
+import wtf.dupers.dupersunited.commands.MainCommand;
+import wtf.dupers.dupersunited.features.ModSettings;
+
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,7 +28,7 @@ public final class PacketPauseManager {
     public static boolean shouldPause(Packet<?> packet) {
         if (!paused || releasing) return false;
 
-        return TARGET_PACKETS.contains(packet.getClass());
+        return TARGET_PACKETS.stream().anyMatch(packetClass -> packetClass.isInstance(packet));
     }
 
     public static boolean isPaused() { return paused; }
@@ -46,6 +51,14 @@ public final class PacketPauseManager {
 
     public static void queue(Packet<?> packet) {
         packetQueue.add(packet);
+        if (ModSettings.showDebugMessages.getValue()) {
+            mc.execute(() -> MainCommand.sendMessage(
+                    Component.literal("delaying ")
+                            .withStyle(ChatFormatting.WHITE)
+                            .append(Component.literal(packet.getClass().getSimpleName()).withStyle(ChatFormatting.WHITE)),
+                    false
+            ));
+        }
     }
 
     private static void flush(ClientPacketListener handler) {
