@@ -47,7 +47,8 @@ public class PacketDelayModule extends Module {
         // interaction
         addPacket("PlayerAction", ServerboundPlayerActionPacket.class);
         addPacket("InteractBlock", ServerboundUseItemOnPacket.class);
-        addPacket("InteractEntity", ServerboundInteractPacket.class);
+        addPacket("InteractEntity", ServerboundAttackPacket.class);
+        addPacket("EntityInteract", ServerboundInteractPacket.class);
         addPacket("InteractItem", ServerboundUseItemPacket.class);
         addPacket("HandSwing", ServerboundSwingPacket.class);
         addPacket("ClientCommand", ServerboundClientCommandPacket.class);
