@@ -95,7 +95,8 @@ public class MainClient implements ModInitializer {
             new RpBypassModule(),
             new BrandSpoofModule(),
             new AutoLoginModule(),
-            new MacroSettingsModule()
+            new MacroSettingsModule(),
+            new FleetModule()
         );
 
         registry.registerCommands(
@@ -117,7 +118,8 @@ public class MainClient implements ModInitializer {
             new SetHandCommand(),
             new ToggleCommand(),
             new WaitCommand(),
-            new MacroCommand()
+            new MacroCommand(),
+            new FleetCommand()
         );
 
         if (FabricLoader.getInstance().isDevelopmentEnvironment()) {

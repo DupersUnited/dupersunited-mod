@@ -157,8 +157,6 @@ public class MacroManager {
         tickCount++;
         if (currentIndex == -1) return;
 
-        if (mc.player == null || mc.gameMode == null) return;
-
         if (paused && !stepOnce) return;
         stepOnce = false;
 
@@ -180,6 +178,14 @@ public class MacroManager {
         Macros.MacroAction action = activeSequence.get(currentIndex);
 
         if (tickCount - lastActionTick < actionDelay(action)) return;
+
+        if ((mc.player == null || mc.gameMode == null) && switch (action.kind()) {
+            case WAIT_TICKS, WAIT_MS, DISCONNECT, CONNECT -> false;
+            default -> true;
+        }) {
+            advance();
+            return;
+        }
 
         //DEBUG TOOLS
         if (lastLoggedIndex != currentIndex) {
@@ -265,7 +271,7 @@ public class MacroManager {
                 advance();
             }
             case SEND_CHAT -> {
-                if (mc.getConnection() != null && action.text() != null) {
+                if (mc.player != null && mc.getConnection() != null && action.text() != null) {
                     mc.getConnection().sendChat(action.text());
                     logChatStep("chat " + action.text());
                 }
