@@ -154,11 +154,13 @@ public class MacroEditorScreen extends Screen {
             errors = List.of("Name is already in use.");
             return;
         }
+        /*
         boolean newOrChatBinding = pendingKey != macro.key() || MacroManager.isChatOnly(macro.actions());
         if (pendingKey != GLFW.GLFW_KEY_UNKNOWN && newOrChatBinding && !MacroManager.isChatOnly(actions)) {
             errors = List.of("Clear the bind before saving actions other than chat or waits.");
             return;
         }
+         */
         if (!macros.saveMacroEdits(macro, name, pendingKey, actions, code)) {
             errors = List.of("Could not save the macro. Your edits are still here.");
             return;
