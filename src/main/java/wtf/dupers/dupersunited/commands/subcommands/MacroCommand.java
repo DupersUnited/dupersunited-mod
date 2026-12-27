@@ -3,8 +3,10 @@ package wtf.dupers.dupersunited.commands.subcommands;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.ChatFormatting;
@@ -36,39 +38,18 @@ public final class MacroCommand extends Command {
     public void build(LiteralArgumentBuilder<FabricClientCommandSource> builder, CommandBuildContext registryAccess) {
         builder
             .then(literal("record")
-                .executes(ctx -> {
-                    Macros.getInstance().prepareRecording(null, "Any");
-                    String name = Macros.getInstance().getCurrentMacroName();
-                    MainCommand.sendMessage(Component.literal("Recording macro ")
-                        .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
-                        .append(Component.literal(" on "))
-                        .append(Component.literal("any GUI").withStyle(ChatFormatting.DARK_AQUA))
-                        .append(Component.literal(".")), true);
-                    return 1;
-                })
+                .executes(ctx -> Macros.getInstance().prepareRecording(null, "*", false) ? 1 : 0)
                 .then(argument("name", StringArgumentType.string())
-                    .then(argument("gui", StringArgumentType.greedyString())
-                        .executes(ctx -> {
-                            String name = StringArgumentType.getString(ctx, "name");
-                            String gui = StringArgumentType.getString(ctx, "gui");
-                            Macros.getInstance().prepareRecording(name, gui);
-                            MainCommand.sendMessage(Component.literal("Recording macro ")
-                                .append(Component.literal(Macros.getInstance().getCurrentMacroName()).withStyle(ChatFormatting.AQUA))
-                                .append(Component.literal(" when GUI "))
-                                .append(Component.literal(gui).withStyle(ChatFormatting.DARK_AQUA))
-                                .append(Component.literal(" opens.")), true);
-                            return 1;
-                        }))
-                    .executes(ctx -> {
-                        String name = StringArgumentType.getString(ctx, "name");
-                        Macros.getInstance().prepareRecording(name, "Any");
-                        MainCommand.sendMessage(Component.literal("Recording macro ")
-                            .append(Component.literal(Macros.getInstance().getCurrentMacroName()).withStyle(ChatFormatting.AQUA))
-                            .append(Component.literal(" on "))
-                            .append(Component.literal("any GUI").withStyle(ChatFormatting.DARK_AQUA))
-                            .append(Component.literal(".")), true);
-                        return 1;
-                    })))
+                    .executes(ctx -> record(ctx, "*", false))
+                    .then(literal("*")
+                        .executes(ctx -> record(ctx, "*", false))
+                        .then(argument("includeMovement", BoolArgumentType.bool())
+                            .executes(ctx -> record(ctx, "*", BoolArgumentType.getBool(ctx, "includeMovement")))))
+                    .then(argument("gui", StringArgumentType.string())
+                        .executes(ctx -> record(ctx, StringArgumentType.getString(ctx, "gui"), false))
+                        .then(argument("includeMovement", BoolArgumentType.bool())
+                            .executes(ctx -> record(ctx, StringArgumentType.getString(ctx, "gui"),
+                                BoolArgumentType.getBool(ctx, "includeMovement")))))))
             .then(literal("edit")
                 .executes(ctx -> {
                     SharedVariables.screenToOpen = new MacroScreen(null);
@@ -231,5 +212,10 @@ public final class MacroCommand extends Command {
                         }
                         return 1;
                     })));
+    }
+
+    private static int record(CommandContext<FabricClientCommandSource> ctx, String gui, boolean includeMovement) {
+        String name = StringArgumentType.getString(ctx, "name");
+        return Macros.getInstance().prepareRecording(name, gui, includeMovement) ? 1 : 0;
     }
 }

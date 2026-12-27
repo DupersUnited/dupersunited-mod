@@ -53,7 +53,7 @@ public class ClientPlayNetworkHandlerMixin {
         Macros.getInstance().recordAction(Macros.MacroAction.sendChat(message));
     }
 
-    @Inject(method = "sendCommand(Ljava/lang/String;)V", at = @At("HEAD"))
+    @Inject(method = "sendCommand(Ljava/lang/String;)V", at = @At("TAIL"))
     private void dupersunited$onSendCommand(String command, CallbackInfo ci) {
         Macros.getInstance().recordAction(Macros.MacroAction.sendCommand(command));
     }

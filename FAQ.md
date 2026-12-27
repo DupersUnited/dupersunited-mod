@@ -37,7 +37,12 @@ There are two ways to start recording a macro:
 
 > Use a keybind you've assigned to Record Macro.
 >
-> Run /du macro record (name) (gui title).
+> Run `/du macro record [name] [gui] [includeMovement]`.
+
+Omit the GUI or use `*` to start immediately. Quote a GUI title containing spaces,
+for example `/du macro record my-macro "Large Chest" true`. The final argument
+opts in to recording camera movement. Delete an existing macro before recording
+another one with the same name.
 
 Once recording starts, you'll be notified in-game. From there, you can perform any actions you want to include in the macro, such as:
 
@@ -56,7 +61,8 @@ Everything you do while recording will be saved to the macro. (*saved in DupersU
 <img width="600" height="350" alt="recordmacro" src="assets/recordmacrogui.gif" />
 
 
-When you're finished, click the End Recording button or run /du macro finish
+When you're finished, click **End Macro Recording** or run `/du macro finish`.
+The command also cancels a recording that's still waiting for its target GUI.
 
 
 ### Using Macros
