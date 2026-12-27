@@ -13,6 +13,7 @@ import net.minecraft.world.entity.Entity;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.features.ModSettings;
+import wtf.dupers.dupersunited.features.fleet.FleetNet;
 import wtf.dupers.dupersunited.features.glitchutils.*;
 import wtf.dupers.dupersunited.modules.glitcha.MacroSettingsModule;
 
@@ -31,6 +32,7 @@ public class MacroManager {
     private static long tickCount = 0;
     private static int lastSyncId = -1;
     private static boolean waitingForFirstClick = false;
+    private static boolean waitingForJoin = false;
     private static boolean paused = false;
     private static boolean stepOnce = false;
     private static int lastLoggedIndex = -1;
@@ -78,10 +80,17 @@ public class MacroManager {
     }
 
     public static boolean startVerboseChatMacro(Macros.Macro macro) {
+        return startVerboseChatMacro(macro, null, null);
+    }
+
+    public static boolean startVerboseChatMacro(Macros.Macro macro, Long delayMs, Long staggerMs) {
         if (macro.actions().isEmpty() || !isChatOnly(macro.actions())) return false;
-        startMacro(macro.name(), macro.actions());
-        verboseChat = true;
+        FleetNet.shareMacro(macro.name(), macro.actions(), delayMs, staggerMs, true);
         return true;
+    }
+
+    public static boolean isChatOnlyMacro(List<Macros.MacroAction> steps) {
+        return isChatOnly(steps);
     }
 
     private static boolean isChatOnly(List<Macros.MacroAction> steps) {
@@ -95,13 +104,18 @@ public class MacroManager {
     }
 
     public static void startMacro(String name, List<Macros.MacroAction> steps) {
-        verboseChat = false;
+        startMacro(name, steps, false);
+    }
+
+    public static void startMacro(String name, List<Macros.MacroAction> steps, boolean verbose) {
+        verboseChat = verbose;
         chatOnly = isChatOnly(steps);
         runningMacroName = name;
         activeSequence = new ArrayList<>(steps);
         currentIndex = 0;
         lastLoggedIndex = -1;
         waitingForFirstClick = true;
+        waitingForJoin = false;
         paused = false;
         stepOnce = false;
         lastActionTick = tickCount;
@@ -121,6 +135,7 @@ public class MacroManager {
         lastLoggedIndex = -1;
         activeSequence.clear();
         runningMacroName = "";
+        waitingForJoin = false;
         paused = false;
         stepOnce = false;
     }
@@ -155,14 +170,15 @@ public class MacroManager {
 
     public static void tick() {
         tickCount++;
+        if (mc.player != null) waitingForJoin = false;
         if (currentIndex == -1) return;
 
         if (paused && !stepOnce) return;
-        stepOnce = false;
 
         if (currentIndex >= activeSequence.size()) {
             long delay = waitingForFirstClick ? firstClickDelayTicks() : clickIntervalTicks();
             if (tickCount - lastActionTick < delay) return;
+            stepOnce = false;
 
             {
                 MainCommand.sendMessage(Component.literal("Macro ")
@@ -179,13 +195,13 @@ public class MacroManager {
 
         if (tickCount - lastActionTick < actionDelay(action)) return;
 
-        if ((mc.player == null || mc.gameMode == null) && switch (action.kind()) {
-            case WAIT_TICKS, WAIT_MS, DISCONNECT, CONNECT -> false;
-            default -> true;
-        }) {
+        if (!runsWithoutGame(action.kind()) && (mc.player == null || mc.gameMode == null)) {
+            if (waitingForJoin && mc.player == null) return;
+            stepOnce = false;
             advance();
             return;
         }
+        stepOnce = false;
 
         //DEBUG TOOLS
         if (lastLoggedIndex != currentIndex) {
@@ -278,7 +294,7 @@ public class MacroManager {
                 advance();
             }
             case SEND_COMMAND -> {
-                if (mc.getConnection() != null && action.text() != null) {
+                if (mc.player != null && mc.getConnection() != null && action.text() != null) {
                     mc.getConnection().sendCommand(action.text());
                 }
                 advance();
@@ -307,6 +323,7 @@ public class MacroManager {
                 advance();
             }
             case DISCONNECT -> {
+                waitingForJoin = false;
                 if (mc.getConnection() != null) {
                     String reason = action.text() == null || action.text().isBlank() ? "Macro disconnect" : action.text();
                     mc.getConnection().getConnection().disconnect(Component.literal(reason));
@@ -316,6 +333,7 @@ public class MacroManager {
             case CONNECT -> {
                 if (action.text() != null && !action.text().isBlank()) {
                     String address = action.text().trim();
+                    waitingForJoin = true;
                     mc.execute(() -> {
                         try {
                             ServerData info = new ServerData("Macro", address, ServerData.Type.OTHER);
@@ -359,6 +377,13 @@ public class MacroManager {
                 if (waitTimedOut(action)) return;
             }
         }
+    }
+
+    private static boolean runsWithoutGame(Macros.ActionKind kind) {
+        return switch (kind) {
+            case WAIT_TICKS, WAIT_MS, CONNECT, DISCONNECT -> true;
+            default -> false;
+        };
     }
 
     private static void logChatStep(String action) {

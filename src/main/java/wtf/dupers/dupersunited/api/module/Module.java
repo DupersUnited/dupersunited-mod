@@ -142,12 +142,16 @@ public class Module {
         return root;
     }
 
+    protected boolean loadEnabledState() {
+        return true;
+    }
+
     public void readJson(JsonElement element) {
         if (element instanceof JsonObject root) {
             if (root.has("keybind")) {
                 this.setKeybind(root.get("keybind").getAsInt());
             }
-            if (root.has("enabled")) {
+            if (root.has("enabled") && loadEnabledState()) {
                 this.setEnabled(root.get("enabled").getAsBoolean());
             }
             if (root.has("settings")) {

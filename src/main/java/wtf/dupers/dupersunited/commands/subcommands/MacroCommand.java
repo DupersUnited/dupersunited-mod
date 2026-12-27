@@ -15,6 +15,8 @@ import wtf.dupers.dupersunited.api.command.Command;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.features.macros.MacroManager;
+import wtf.dupers.dupersunited.features.fleet.FleetNet;
+import wtf.dupers.dupersunited.features.fleet.FleetRunOptions;
 import wtf.dupers.dupersunited.features.screens.macroscreen.MacroEditorScreen;
 import wtf.dupers.dupersunited.features.screens.macroscreen.MacroScreen;
 
@@ -37,7 +39,7 @@ public final class MacroCommand extends Command {
         builder
             .then(literal("record")
                 .executes(ctx -> {
-                    Macros.getInstance().prepareRecording(null, "Any");
+                    if (!Macros.getInstance().prepareRecording(null, "Any")) return 0;
                     String name = Macros.getInstance().getCurrentMacroName();
                     MainCommand.sendMessage(Component.literal("Recording macro ")
                         .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
@@ -51,7 +53,7 @@ public final class MacroCommand extends Command {
                         .executes(ctx -> {
                             String name = StringArgumentType.getString(ctx, "name");
                             String gui = StringArgumentType.getString(ctx, "gui");
-                            Macros.getInstance().prepareRecording(name, gui);
+                            if (!Macros.getInstance().prepareRecording(name, gui)) return 0;
                             MainCommand.sendMessage(Component.literal("Recording macro ")
                                 .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
                                 .append(Component.literal(" when GUI "))
@@ -61,7 +63,7 @@ public final class MacroCommand extends Command {
                         }))
                     .executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");
-                        Macros.getInstance().prepareRecording(name, "Any");
+                        if (!Macros.getInstance().prepareRecording(name, "Any")) return 0;
                         MainCommand.sendMessage(Component.literal("Recording macro ")
                             .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
                             .append(Component.literal(" on "))
@@ -78,10 +80,11 @@ public final class MacroCommand extends Command {
                     .suggests(macroNames())
                     .executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");
-                        Macros macros = Macros.getInstance();
-                        if (macros.getMacro(name) == null) macros.createMacro(name);
-                        Macros.Macro macro = macros.getMacro(name);
-                        if (macro == null) return 0;
+                        Macros.Macro macro = Macros.getInstance().getMacro(name);
+                        if (macro == null) {
+                            ctx.getSource().sendError(Component.literal("Macro not found: " + name));
+                            return 0;
+                        }
                         SharedVariables.screenToOpen = new MacroEditorScreen(null, macro);
                         return 1;
                     })))
@@ -94,6 +97,38 @@ public final class MacroCommand extends Command {
                         if (macro == null || !MacroManager.startVerboseChatMacro(macro)) {
                             ctx.getSource().sendError(Component.literal("Choose a nonempty macro containing only chat, wait, and waitms actions."));
                             return 0;
+                        }
+                        return 1;
+                    }))
+                    .then(argument("options", StringArgumentType.greedyString()).executes(ctx -> {
+                        String name = StringArgumentType.getString(ctx, "name");
+                        Macros.Macro macro = Macros.getInstance().getMacro(name);
+                        if (macro == null) {
+                            ctx.getSource().sendError(Component.literal("Macro not found: " + name));
+                            return 0;
+                        }
+                        if (macro.actions().isEmpty()) {
+                            ctx.getSource().sendError(Component.literal("This macro has no actions."));
+                            return 0;
+                        }
+                        FleetRunOptions options;
+                        try {
+                            options = FleetRunOptions.parse(StringArgumentType.getString(ctx, "options"), true);
+                        } catch (IllegalArgumentException e) {
+                            ctx.getSource().sendError(Component.literal(e.getMessage()));
+                            return 0;
+                        }
+                        if (!options.payload().isBlank()) {
+                            ctx.getSource().sendError(Component.literal("Usage: /du macro run " + name + " [delay:10s] [stagger:3s] [verbose]"));
+                            return 0;
+                        }
+                        if (options.verbose()) {
+                            if (!MacroManager.startVerboseChatMacro(macro, options.delayMs(), options.staggerMs())) {
+                                ctx.getSource().sendError(Component.literal("Verbose mode only supports chat and wait actions."));
+                                return 0;
+                            }
+                        } else {
+                            FleetNet.shareMacro(name, macro.actions(), options.delayMs(), options.staggerMs(), false);
                         }
                         return 1;
                     }))
@@ -150,7 +185,10 @@ public final class MacroCommand extends Command {
                     .suggests(macroNames())
                     .executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");
-                        Macros.getInstance().deleteMacro(name);
+                        if (!Macros.getInstance().deleteMacro(name)) {
+                            ctx.getSource().sendError(Component.literal("Macro not found: " + name));
+                            return 0;
+                        }
                         MainCommand.sendMessage(Component.literal("Deleted macro ")
                             .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
                             .append(Component.literal(".")), true);
@@ -191,7 +229,10 @@ public final class MacroCommand extends Command {
                     .then(argument("text", StringArgumentType.greedyString())
                         .executes(ctx -> {
                             String name = StringArgumentType.getString(ctx, "name");
-                            Macros.getInstance().setMacroDescription(name, StringArgumentType.getString(ctx, "text"));
+                            if (!Macros.getInstance().setMacroDescription(name, StringArgumentType.getString(ctx, "text"))) {
+                                ctx.getSource().sendError(Component.literal("Macro not found: " + name));
+                                return 0;
+                            }
                             MainCommand.sendMessage(Component.literal("Updated description of ")
                                 .append(Component.literal(name).withStyle(ChatFormatting.AQUA)), true);
                             return 1;
