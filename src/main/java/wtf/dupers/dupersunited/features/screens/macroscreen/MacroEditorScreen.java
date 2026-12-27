@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.components.MultilineTextField;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.Whence;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -13,16 +14,21 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import wtf.dupers.dupersunited.features.macros.MacroCode;
+import wtf.dupers.dupersunited.features.macros.MacroManager;
 import wtf.dupers.dupersunited.features.macros.Macros;
+import wtf.dupers.dupersunited.features.screens.ui.Theme;
+import wtf.dupers.dupersunited.features.screens.ui.Ui;
 import wtf.dupers.dupersunited.mixin.accessor.MultiLineEditBoxAccessor;
-import wtf.dupers.dupersunited.utils.ColorUtil;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
 public class MacroEditorScreen extends Screen {
+    public static final Component SCRIPT_LABEL = Component.literal("Macro script");
+
     private final Screen parent;
     private Macros.Macro macro;
 
@@ -56,28 +62,46 @@ public class MacroEditorScreen extends Screen {
         int w = Math.min(400, width - 20);
         int x = (width - w) / 2;
 
-        nameField = new EditBox(font, x + 45, 39, w - 45, 18, Component.literal("name"));
+        nameField = new EditBox(font, x + 42, 35, w - 42, 18, Component.literal("Macro name")) {
+            @Override
+            public void insertText(String text) {
+                super.insertText(Macros.normalizeName(text));
+            }
+        };
         nameField.setMaxLength(64);
         nameField.setValue(pendingName);
         addRenderableWidget(nameField);
 
         editor = MultiLineEditBox.builder()
             .setX(x)
-            .setY(64)
+            .setY(60)
             .setShowBackground(false)
-            .build(font, w, height - 156, Component.literal("actions"));
+            .build(font, w, Math.max(18, height - 146), SCRIPT_LABEL);
         editor.setCharacterLimit(100_000);
         editor.setValue(pendingText);
         addRenderableWidget(editor);
         setInitialFocus(editor);
         refreshHints();
 
-        addRenderableWidget(Button.builder(Component.literal("Save"), btn -> apply())
-            .bounds(width / 2 - 145, height - 28, 90, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> mc.gui.setScreen(parent))
-            .bounds(width / 2 - 45, height - 28, 90, 20).build());
+        int buttonWidth = Math.min(72, (w - 12) / 4);
+        int buttonsY = height - 34;
+        int right = x + w;
         addRenderableWidget(Button.builder(Component.literal("Delete").withStyle(ChatFormatting.RED), btn -> confirmDelete())
-            .bounds(width / 2 + 55, height - 28, 90, 20).build());
+            .bounds(x, buttonsY, buttonWidth, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> mc.gui.setScreen(parent))
+            .bounds(right - buttonWidth * 3 - 8, buttonsY, buttonWidth, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Run").withStyle(ChatFormatting.AQUA), btn -> run())
+            .tooltip(Tooltip.create(Component.literal("Run this draft's chat and wait actions without saving")))
+            .bounds(right - buttonWidth * 2 - 4, buttonsY, buttonWidth, 20).build());
+        addRenderableWidget(new Button(right - buttonWidth, buttonsY, buttonWidth, 20, Component.literal("Save"),
+            btn -> apply(), Supplier::get) {
+            @Override
+            protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+                int fill = isHoveredOrFocused() ? 0xFFCAF3C6 : Theme.good;
+                Ui.box(graphics, getX(), getY(), getWidth(), getHeight(), fill, isFocused() ? Theme.text : fill);
+                graphics.centeredText(font, getMessage(), getX() + getWidth() / 2, getY() + 6, Theme.header);
+            }
+        });
     }
 
     private void confirmDelete() {
@@ -100,7 +124,7 @@ public class MacroEditorScreen extends Screen {
             return;
         }
 
-        String name = nameField.getValue().trim();
+        String name = Macros.normalizeName(nameField.getValue().trim());
         if (name.isEmpty()) {
             errors = List.of("Name cannot be empty.");
             return;
@@ -111,7 +135,8 @@ public class MacroEditorScreen extends Screen {
             errors = List.of("Macro names cannot contain path separators or control characters.");
             return;
         }
-        if (!name.equals(macro.name()) && macros.getMacro(name) != null) {
+        Macros.Macro matching = macros.getMacro(name);
+        if (matching != null && !matching.name().equals(macro.name())) {
             errors = List.of("Name is already in use.");
             return;
         }
@@ -122,6 +147,35 @@ public class MacroEditorScreen extends Screen {
             return;
         }
         mc.gui.setScreen(parent);
+    }
+
+    private void run() {
+        if (mc.player == null || mc.getConnection() == null) {
+            errors = List.of("Join a world to run a macro.");
+            return;
+        }
+        MacroCode.Result result = MacroCode.parse(editor.getValue());
+        if (!result.ok()) {
+            errors = result.errors();
+            return;
+        }
+        if (result.actions().isEmpty()) {
+            errors = List.of("Add at least one action to run the macro.");
+            return;
+        }
+
+        MacroCode.keepUnchangedActions(macro.actions(), result.actions());
+        Macros.Macro draft = new Macros.Macro(macro.name(), macro.key(), result.actions(), macro.description(), macro.version());
+        if (!MacroManager.startVerboseChatMacro(draft)) {
+            errors = List.of("Run supports chat and wait actions only.");
+            return;
+        }
+        errors = List.of();
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
     }
 
     private MultilineTextField field() {
@@ -144,6 +198,11 @@ public class MacroEditorScreen extends Screen {
         if (field == null) return;
 
         LineInfo info = currentLine(field);
+        if (MacroCode.isCommentAt(info.line(), 0)) {
+            suggestions = List.of();
+            hint = "Comment";
+            return;
+        }
         String typed = info.before().stripLeading();
         String prefix = typed.toLowerCase(Locale.ROOT);
 
@@ -190,32 +249,36 @@ public class MacroEditorScreen extends Screen {
         int w = Math.min(400, width - 20);
         int x = (width - w) / 2;
 
-        graphics.fill(x - 8, 8, x + w + 8, height - 8, ColorUtil.DEEP_SAPPHIRE);
-        graphics.centeredText(font, Component.literal("MACRO EDITOR").withStyle(ChatFormatting.BOLD), width / 2, 14, 0xFFFFFFFF);
-        graphics.centeredText(font, Component.literal("One action per line, # for comments").withStyle(ChatFormatting.GRAY), width / 2, 25, 0xFFFFFFFF);
-        graphics.text(font, Component.literal("Name:"), x, 44, 0xFFAAAAAA);
+        Ui.dim(graphics, width, height);
+        Ui.box(graphics, x - 8, 8, w + 16, height - 16);
+        Ui.header(graphics, x - 7, 9, w + 14, 20);
+        graphics.text(font, getTitle(), x, 15, Theme.text);
+        String syntax = "# for comments";
+        graphics.text(font, syntax, x + w - font.width(syntax), 15, Theme.dim, false);
+        graphics.text(font, "Name", x, 40, Theme.soft, false);
 
         if (editor != null) {
             int left = editor.getX();
             int top = editor.getY();
             int right = left + editor.getWidth();
             int bottom = top + editor.getHeight();
-            int border = editor.isFocused() ? 0xFF83BDE5 : 0xFF637F9C;
-            graphics.fill(left - 1, top - 1, right + 1, bottom + 1, border);
-            graphics.fill(left, top, right, bottom, 0xFF111B2A);
+            int border = editor.isFocused() ? Theme.info : Theme.border;
+            Ui.box(graphics, left - 1, top - 1, right - left + 2, bottom - top + 2, Theme.inset, border);
         }
 
-        if (!suggestions.isEmpty()) {
-            graphics.text(font, Component.literal("Tab: " + String.join("  ", suggestions)).withStyle(ChatFormatting.AQUA), x, height - 84, 0xFFFFFFFF);
-        }
-        if (!hint.isEmpty()) {
-            graphics.text(font, Component.literal(hint).withStyle(ChatFormatting.GRAY), x, height - 72, 0xFFFFFFFF);
+        if (errors.isEmpty()) {
+            graphics.text(font, font.plainSubstrByWidth(hint, w), x, height - 70, Theme.soft, false);
+            if (!suggestions.isEmpty()) {
+                String completion = "Tab: " + String.join("  ", suggestions);
+                graphics.text(font, font.plainSubstrByWidth(completion, w), x, height - 59, Theme.info, false);
+            }
+        } else {
+            for (int i = 0; i < Math.min(errors.size(), 3); i++) {
+                graphics.text(font, font.plainSubstrByWidth(errors.get(i), w), x, height - 72 + i * 10, Theme.bad, false);
+            }
         }
 
-        for (int i = 0; i < Math.min(errors.size(), 3); i++) {
-            graphics.text(font, Component.literal(errors.get(i)).withStyle(ChatFormatting.RED), x, height - 58 + i * 10, 0xFFFFFFFF);
-        }
-
+        graphics.fill(x, height - 40, x + w, height - 39, Theme.line);
         super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 
@@ -225,7 +288,9 @@ public class MacroEditorScreen extends Screen {
             apply();
             return true;
         }
-        if (input.key() == GLFW.GLFW_KEY_TAB && editor != null && editor.isFocused()) {
+        if (input.key() == GLFW.GLFW_KEY_TAB && !input.hasShiftDown() && editor != null && editor.isFocused()) {
+            refreshHints();
+            if (suggestions.isEmpty()) return super.keyPressed(input);
             complete();
             return true;
         }

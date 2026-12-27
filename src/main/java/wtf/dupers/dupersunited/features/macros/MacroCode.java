@@ -47,6 +47,12 @@ public final class MacroCode {
 
     private MacroCode() {}
 
+    public static boolean isCommentAt(String text, int index) {
+        int start = text.lastIndexOf('\n', index - 1) + 1;
+        while (start < text.length() && text.charAt(start) != '\n' && text.charAt(start) <= ' ') start++;
+        return start < text.length() && text.charAt(start) == '#';
+    }
+
     public static Result parse(String text) {
         List<Macros.MacroAction> actions = new ArrayList<>();
         List<String> errors = new ArrayList<>();
@@ -54,7 +60,7 @@ public final class MacroCode {
         String[] lines = text.split("\\R", -1);
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i].trim();
-            if (line.isEmpty() || line.startsWith("#")) continue;
+            if (line.isEmpty() || isCommentAt(line, 0)) continue;
             try {
                 actions.add(parseLine(line));
             } catch (Exception e) {

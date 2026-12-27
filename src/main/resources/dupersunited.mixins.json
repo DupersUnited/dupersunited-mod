@@ -47,6 +47,7 @@
     "screen.DisconnectedScreenMixin",
     "screen.HandledScreenMixin",
     "screen.MultiplayerScreenMixin",
+    "screen.MultiLineEditBoxMixin",
     "screen.ScreenMixin",
     "screen.TitleScreenMixin"
   ],

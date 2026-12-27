@@ -27,7 +27,7 @@ public final class MacroCommand extends Command {
 
     private static SuggestionProvider<FabricClientCommandSource> macroNames() {
         return (ctx, sb) -> {
-            Macros.getInstance().getMacroNames().forEach(sb::suggest);
+            Macros.getInstance().getMacroNames().stream().map(StringArgumentType::escapeIfRequired).forEach(sb::suggest);
             return sb.buildFuture();
         };
     }
@@ -46,14 +46,14 @@ public final class MacroCommand extends Command {
                         .append(Component.literal(".")), true);
                     return 1;
                 })
-                .then(argument("name", StringArgumentType.word())
+                .then(argument("name", StringArgumentType.string())
                     .then(argument("gui", StringArgumentType.greedyString())
                         .executes(ctx -> {
                             String name = StringArgumentType.getString(ctx, "name");
                             String gui = StringArgumentType.getString(ctx, "gui");
                             Macros.getInstance().prepareRecording(name, gui);
                             MainCommand.sendMessage(Component.literal("Recording macro ")
-                                .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
+                                .append(Component.literal(Macros.getInstance().getCurrentMacroName()).withStyle(ChatFormatting.AQUA))
                                 .append(Component.literal(" when GUI "))
                                 .append(Component.literal(gui).withStyle(ChatFormatting.DARK_AQUA))
                                 .append(Component.literal(" opens.")), true);
@@ -63,7 +63,7 @@ public final class MacroCommand extends Command {
                         String name = StringArgumentType.getString(ctx, "name");
                         Macros.getInstance().prepareRecording(name, "Any");
                         MainCommand.sendMessage(Component.literal("Recording macro ")
-                            .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
+                            .append(Component.literal(Macros.getInstance().getCurrentMacroName()).withStyle(ChatFormatting.AQUA))
                             .append(Component.literal(" on "))
                             .append(Component.literal("any GUI").withStyle(ChatFormatting.DARK_AQUA))
                             .append(Component.literal(".")), true);
@@ -74,7 +74,7 @@ public final class MacroCommand extends Command {
                     SharedVariables.screenToOpen = new MacroScreen(null);
                     return 1;
                 })
-                .then(argument("name", StringArgumentType.word())
+                .then(argument("name", StringArgumentType.string())
                     .suggests(macroNames())
                     .executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");
@@ -86,7 +86,7 @@ public final class MacroCommand extends Command {
                         return 1;
                     })))
             .then(literal("run")
-                .then(argument("name", StringArgumentType.word())
+                .then(argument("name", StringArgumentType.string())
                     .suggests(macroNames())
                     .then(literal("verbose").executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");
@@ -110,7 +110,7 @@ public final class MacroCommand extends Command {
                         }
                         Macros.getInstance().runMacro(macro);
                         MainCommand.sendMessage(Component.literal("Macro ")
-                            .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
+                            .append(Component.literal(macro.name()).withStyle(ChatFormatting.AQUA))
                             .append(Component.literal(" has been "))
                             .append(Component.literal("enabled").withStyle(ChatFormatting.GREEN))
                             .append(Component.literal(".")), true);
@@ -146,7 +146,7 @@ public final class MacroCommand extends Command {
                     return 1;
                 }))
             .then(literal("delete")
-                .then(argument("name", StringArgumentType.word())
+                .then(argument("name", StringArgumentType.string())
                     .suggests(macroNames())
                     .executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");
@@ -157,7 +157,7 @@ public final class MacroCommand extends Command {
                         return 1;
                     })))
             .then(literal("export")
-                .then(argument("name", StringArgumentType.word())
+                .then(argument("name", StringArgumentType.string())
                     .suggests(macroNames())
                     .executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");
@@ -173,7 +173,7 @@ public final class MacroCommand extends Command {
                         return 1;
                     })))
             .then(literal("import")
-                .then(argument("name", StringArgumentType.word())
+                .then(argument("name", StringArgumentType.string())
                     .executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");
                         if (!Macros.getInstance().importJson(name, mc.keyboardHandler.getClipboard())) {
@@ -181,12 +181,12 @@ public final class MacroCommand extends Command {
                             return 0;
                         }
                         MainCommand.sendMessage(Component.literal("Imported macro ")
-                            .append(Component.literal(name).withStyle(ChatFormatting.AQUA))
+                            .append(Component.literal(Macros.normalizeName(name)).withStyle(ChatFormatting.AQUA))
                             .append(Component.literal(".")), true);
                         return 1;
                     })))
             .then(literal("describe")
-                .then(argument("name", StringArgumentType.word())
+                .then(argument("name", StringArgumentType.string())
                     .suggests(macroNames())
                     .then(argument("text", StringArgumentType.greedyString())
                         .executes(ctx -> {
@@ -215,7 +215,7 @@ public final class MacroCommand extends Command {
                     return 1;
                 }))
             .then(literal("validate")
-                .then(argument("name", StringArgumentType.word())
+                .then(argument("name", StringArgumentType.string())
                     .suggests(macroNames())
                     .executes(ctx -> {
                         String name = StringArgumentType.getString(ctx, "name");

@@ -101,6 +101,7 @@ tasks {
 
 // remove before merge plz ty. if these tasks don't work then make a runs folder, i'm not sure if they are created for you
 loom {
+    accessWidenerPath.set(file("src/main/resources/dupersunited.accesswidener"))
     runs {
         create("client2") {
             runDir("runs/client2")

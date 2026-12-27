@@ -195,7 +195,7 @@ public class Macros {
     }
 
     public void prepareRecording(@Nullable String name, String guiName) {
-        currentMacroName = (name == null || name.isBlank()) ? generateDefaultName() : name;
+        currentMacroName = (name == null || name.isBlank()) ? generateDefaultName() : normalizeName(name);
         targetGuiName = (guiName == null) ? "Any" : guiName;
         currentClicks.clear();
         lastActionTimestamp = 0;
@@ -221,25 +221,23 @@ public class Macros {
         do {
             candidate = "macro" + i;
             i++;
-        } while (registeredMacros.containsKey(candidate));
+        } while (isNameTaken(candidate));
         return candidate;
     }
 
     public String getUniqueMacroName(String baseName) {
-        if (baseName == null || baseName.isBlank()) {
+        if (!isValidMacroName(baseName)) {
             return generateDefaultName();
         }
 
-        String candidate = baseName.trim();
-        if (!registeredMacros.containsKey(candidate)) {
-            return candidate;
-        }
+        String base = normalizeName(baseName);
+        String candidate = base;
+        for (int suffix = 2; isNameTaken(candidate); suffix++) candidate = base + "-" + suffix;
+        return candidate;
+    }
 
-        int counter = 1;
-        while (registeredMacros.containsKey(candidate + counter)) {
-            counter++;
-        }
-        return candidate + counter;
+    private boolean isNameTaken(String name) {
+        return registeredMacros.containsKey(name) || Files.exists(MACRO_DIR.resolve(name + ".json"));
     }
 
     public Map<String, Macro> getRegisteredMacros() {
@@ -263,6 +261,12 @@ public class Macros {
             MainCommand.sendMessage(Component.literal("Skipped incompatible macros: ")
                 .append(Component.literal(String.join(", ", incompatibleMacros)).withStyle(ChatFormatting.RED)), true);
         }
+        for (Macro macro : registeredMacros.values().stream().sorted(Comparator.comparing(Macro::name)).toList()) {
+            String name = normalizeName(macro.name());
+            if (!name.equals(macro.name()) && isValidMacroName(macro.name())) {
+                renameMacro(macro, getUniqueMacroName(name));
+            }
+        }
         if (importChatMacros()) archiveChatMacros();
         normalizeMacroFiles();
         syncMacroKeybinds();
@@ -279,6 +283,7 @@ public class Macros {
             return false;
         }
         if (root == null || !root.isJsonArray()) return false;
+        Set<String> importedNames = new HashSet<>();
         for (JsonElement el : root.getAsJsonArray()) {
             if (!el.isJsonObject()) continue;
             JsonObject chat = el.getAsJsonObject();
@@ -302,11 +307,19 @@ public class Macros {
                     }
                 }
             }
-            if (actions.isEmpty()) continue;
-            String target = registeredMacros.containsKey(name) ? getUniqueMacroName(name) : name;
-            Macro macro = new Macro(target, key, actions, null, MACRO_VERSION);
-            if (!saveMacroToDisk(macro)) return false;
-            registeredMacros.put(macro.name(), macro);
+            String base = name.isBlank() ? "macro" : normalizeName(name.replace('/', '-').replace('\\', '-').replaceAll("\\p{Cc}", "-"));
+            String target = base;
+            for (int suffix = 2; ; suffix++) {
+                Macro macro = new Macro(target, key, actions, null, MACRO_VERSION);
+                if (!importedNames.contains(target) && macro.equals(registeredMacros.get(target))) break;
+                if (!isNameTaken(target)) {
+                    if (!saveMacroToDisk(macro)) return false;
+                    registeredMacros.put(target, macro);
+                    break;
+                }
+                target = base + "-" + suffix;
+            }
+            importedNames.add(target);
         }
         return true;
     }
@@ -487,7 +500,9 @@ public class Macros {
             ? registeredMacros.get(currentMacroName).description()
             : null;
         Macro macro = new Macro(currentMacroName, existingKey, new ArrayList<>(currentClicks), existingDescription, MACRO_VERSION);
-        if (!saveMacroToDisk(macro)) {
+        if (!isValidMacroName(macro.name())
+            || (!registeredMacros.containsKey(macro.name()) && isNameTaken(macro.name()))
+            || !saveMacroToDisk(macro)) {
             MainCommand.sendMessage(Component.literal("Could not save the recording."), true);
             return;
         }
@@ -500,8 +515,12 @@ public class Macros {
             && name.chars().noneMatch(Character::isISOControl);
     }
 
+    public static String normalizeName(String name) {
+        return name.toLowerCase(Locale.ROOT).replaceAll("\\p{Zs}+", "-");
+    }
+
     private boolean saveMacroToDisk(Macro macro) {
-        if (!isValidMacroName(macro.name())) return false;
+        if (!isValidMacroName(macro.name()) || !macro.name().equals(normalizeName(macro.name()))) return false;
 
         try {
             Files.createDirectories(MACRO_DIR);
@@ -523,7 +542,7 @@ public class Macros {
     }
 
     public boolean setMacroKey(String macroName, int keyCode) {
-        Macro existing = registeredMacros.get(macroName);
+        Macro existing = getMacro(macroName);
         if (existing == null) return false;
         return setMacroKey(existing, keyCode);
     }
@@ -536,18 +555,18 @@ public class Macros {
     }
 
     public boolean setMacroDescription(String macroName, String description) {
-        Macro existing = registeredMacros.get(macroName);
+        Macro existing = getMacro(macroName);
         if (existing == null) return false;
 
-        Macro updated = new Macro(macroName, existing.key(), existing.actions(), description, MACRO_VERSION, existing.code());
+        Macro updated = new Macro(existing.name(), existing.key(), existing.actions(), description, MACRO_VERSION, existing.code());
         if (!saveMacroToDisk(updated)) return false;
-        registeredMacros.put(macroName, updated);
+        registeredMacros.put(existing.name(), updated);
         return true;
     }
 
     public List<String> validateMacro(String macroName) {
         List<String> problems = new ArrayList<>();
-        Macro macro = registeredMacros.get(macroName);
+        Macro macro = getMacro(macroName);
         if (macro == null) {
             problems.add("Unknown macro: " + macroName);
             return problems;
@@ -577,7 +596,9 @@ public class Macros {
     }
 
     public void createMacro(String name) {
-        if (name == null || name.isBlank() || registeredMacros.containsKey(name)) return;
+        if (!isValidMacroName(name)) return;
+        name = normalizeName(name);
+        if (isNameTaken(name)) return;
         Macro macro = new Macro(name, GLFW.GLFW_KEY_UNKNOWN, new ArrayList<>(), null, MACRO_VERSION);
         if (!saveMacroToDisk(macro)) return;
         registeredMacros.put(macro.name(), macro);
@@ -585,7 +606,7 @@ public class Macros {
     }
 
     public boolean renameMacro(String oldName, String newName) {
-        Macro existing = registeredMacros.get(oldName);
+        Macro existing = getMacro(oldName);
         if (existing == null) return false;
         return renameMacro(existing, newName);
     }
@@ -596,6 +617,7 @@ public class Macros {
 
     public boolean saveMacroEdits(Macro existing, String newName, List<MacroAction> actions, String code) {
         if (!isValidMacroName(newName) || !isValidMacroName(existing.name())) return false;
+        newName = normalizeName(newName);
         String oldName = existing.name();
         boolean renamed = !oldName.equals(newName);
         Path newFile = MACRO_DIR.resolve(newName + ".json");
@@ -622,7 +644,7 @@ public class Macros {
     }
 
     public boolean setMacroActions(String macroName, List<MacroAction> actions) {
-        Macro existing = registeredMacros.get(macroName);
+        Macro existing = getMacro(macroName);
         if (existing == null) return false;
         return setMacroActions(existing, actions);
     }
@@ -674,7 +696,8 @@ public class Macros {
     }
 
     public @Nullable Macro getMacro(String name) {
-        return registeredMacros.get(name);
+        Macro macro = registeredMacros.get(name);
+        return macro != null || name == null ? macro : registeredMacros.get(normalizeName(name));
     }
 
     private List<Macro> deserializeMacros() {
@@ -748,12 +771,14 @@ public class Macros {
     }
 
     public @Nullable String exportJson(String name) {
-        Macro macro = registeredMacros.get(name);
+        Macro macro = getMacro(name);
         return macro == null ? null : GSON.toJson(macro);
     }
 
     public boolean importJson(String name, String json) {
-        if (name == null || name.isBlank() || registeredMacros.containsKey(name)) return false;
+        if (!isValidMacroName(name)) return false;
+        name = normalizeName(name);
+        if (isNameTaken(name)) return false;
 
         try {
             Macro parsed = macroFromJson(GSON.fromJson(json, JsonObject.class));
@@ -771,7 +796,7 @@ public class Macros {
     }
 
     public boolean deleteMacro(String name) {
-        Macro existing = registeredMacros.get(name);
+        Macro existing = getMacro(name);
         if (existing == null) return false;
         return deleteMacro(existing);
     }

@@ -95,17 +95,10 @@ public class MacroScreen extends DuScreen {
         double mx = click.x(), my = click.y();
 
         if (mx >= x + PAD && mx <= x + w - PAD && my >= CREATE_TOP && my < CREATE_BOTTOM) {
-            String baseName = "New Macro";
-            String finalName = baseName;
-            int count = 1;
-
-            while (Macros.getInstance().getRegisteredMacros().containsKey(finalName)) {
-                finalName = baseName + " " + count;
-                count++;
-            }
-
-            Macros.getInstance().createMacro(finalName);
-            Macros.Macro created = Macros.getInstance().getMacro(finalName);
+            Macros registry = Macros.getInstance();
+            String name = registry.getUniqueMacroName("new-macro");
+            registry.createMacro(name);
+            Macros.Macro created = registry.getMacro(name);
             if (created != null) mc.gui.setScreen(new MacroEditorScreen(this, created));
             return true;
         }
