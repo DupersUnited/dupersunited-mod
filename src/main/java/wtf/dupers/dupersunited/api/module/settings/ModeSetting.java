@@ -12,9 +12,11 @@ import wtf.dupers.dupersunited.api.command.CommandFeedback;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class ModeSetting extends Setting<String> {
     private List<String> options;
+    private Consumer<String> callback;
 
     public ModeSetting(String name, String defaultValue, String... options) {
         super(name, defaultValue);
@@ -24,10 +26,18 @@ public class ModeSetting extends Setting<String> {
     @Override
     public boolean setValue(String value) {
         if (options.contains(value)) {
-            return super.setValue(value);
+            String previous = getValue();
+            boolean changed = super.setValue(value);
+            if (changed && !value.equals(previous) && callback != null) callback.accept(value);
+            return changed;
         } else {
             return false;
         }
+    }
+
+    public ModeSetting withCallback(Consumer<String> callback) {
+        this.callback = callback;
+        return this;
     }
 
     public void setOptions(String... newOptions) {

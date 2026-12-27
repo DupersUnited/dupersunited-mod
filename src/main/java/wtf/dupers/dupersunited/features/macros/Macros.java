@@ -17,6 +17,7 @@ import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.api.keybind.Keybind;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.keybinds.KeybindManager;
+import wtf.dupers.dupersunited.features.fleet.FleetNet;
 
 import java.io.*;
 import java.nio.file.Files;
@@ -30,7 +31,7 @@ public class Macros {
     private static Macros instance;
     private final Logger LOGGER = LoggerFactory.getLogger("Macros");
 
-    public static final int MACRO_VERSION = 1;
+    public static final int MACRO_VERSION = 2;
 
     // wait actions time out after this many ticks (30s) unless the action carries its own timeout
     public static final int DEFAULT_WAIT_TIMEOUT_TICKS = 600;
@@ -63,9 +64,9 @@ public class Macros {
     }
 
     public record MacroAction(ActionKind kind, int slotId, ContainerInput type, int button, int count, int delay, String guiTitle, long sinceLastMs, String text, float yaw, float pitch) {
-        // wait actions keep their timeout in delay (0 = use the default) and teleport radius in count
+        // wait actions keep their timeout in delay (negative = default, 0 = immediate) and teleport radius in count
         public int waitTimeoutTicks() {
-            return delay > 0 ? delay : DEFAULT_WAIT_TIMEOUT_TICKS;
+            return delay >= 0 ? delay : DEFAULT_WAIT_TIMEOUT_TICKS;
         }
 
         public static MacroAction click(int slotId, ContainerInput type, int button) {
@@ -194,7 +195,12 @@ public class Macros {
         return instance;
     }
 
-    public void prepareRecording(@Nullable String name, String guiName) {
+    public boolean prepareRecording(@Nullable String name, String guiName) {
+        if (isRecording || waitingForTargetGui) {
+            LOGGER.warn("Recording already in progress: {}", currentMacroName);
+            MainCommand.sendMessage(Component.literal("A recording is already in progress.").withStyle(ChatFormatting.RED), true);
+            return false;
+        }
         currentMacroName = (name == null || name.isBlank()) ? generateDefaultName() : name;
         targetGuiName = (guiName == null) ? "Any" : guiName;
         currentClicks.clear();
@@ -209,6 +215,7 @@ public class Macros {
         if (mc.gui.screen() != null) {
             checkScreen(mc.gui.screen());
         }
+        return true;
     }
 
     public String getCurrentMacroName() {
@@ -455,7 +462,10 @@ public class Macros {
     }
 
     public void registerMacro(Macro macro) {
-        if (registeredMacros.containsKey(macro.name())) return;
+        if (registeredMacros.containsKey(macro.name())) {
+            LOGGER.warn("Ignoring duplicate macro name: {}", macro.name());
+            return;
+        }
         registeredMacros.put(macro.name(), macro);
     }
 
@@ -480,13 +490,11 @@ public class Macros {
             return;
         }
 
-        int existingKey = registeredMacros.containsKey(currentMacroName)
-            ? registeredMacros.get(currentMacroName).key()
-            : GLFW.GLFW_KEY_UNKNOWN;
-        String existingDescription = registeredMacros.containsKey(currentMacroName)
-            ? registeredMacros.get(currentMacroName).description()
-            : null;
-        Macro macro = new Macro(currentMacroName, existingKey, new ArrayList<>(currentClicks), existingDescription, MACRO_VERSION);
+        Macro existing = registeredMacros.get(currentMacroName);
+        int existingKey = existing != null ? existing.key() : GLFW.GLFW_KEY_UNKNOWN;
+        String existingDescription = existing != null ? existing.description() : null;
+        String existingCode = existing != null ? existing.code() : null;
+        Macro macro = new Macro(currentMacroName, existingKey, new ArrayList<>(currentClicks), existingDescription, MACRO_VERSION, existingCode);
         if (!saveMacroToDisk(macro)) {
             MainCommand.sendMessage(Component.literal("Could not save the recording."), true);
             return;
@@ -532,6 +540,7 @@ public class Macros {
         Macro updated = new Macro(existing.name(), keyCode, existing.actions(), existing.description(), MACRO_VERSION, existing.code());
         if (!saveMacroToDisk(updated)) return false;
         registeredMacros.put(existing.name(), updated);
+        syncMacroKeybinds();
         return true;
     }
 
@@ -563,12 +572,19 @@ public class Macros {
                 problems.add("Action " + i + " has no kind.");
                 continue;
             }
+            boolean waitAction = action.kind() == ActionKind.WAIT_TICKS || action.kind() == ActionKind.WAIT_MS;
+            if (action.delay() < 0) problems.add("Action " + i + " has a negative delay.");
+            if (!waitAction && action.count() < 0) problems.add("Action " + i + " has a negative count.");
+            if (!waitAction && action.sinceLastMs() < 0) problems.add("Action " + i + " has a negative delay.");
             switch (action.kind()) {
+                case CLICK -> {
+                    if (action.type() == null) problems.add("Action " + i + " (click) has no click type.");
+                }
                 case SEND_CHAT, SEND_COMMAND, CONNECT -> {
                     if (action.text() == null || action.text().isBlank()) problems.add("Action " + i + " (" + action.kind().name().toLowerCase() + ") has no text.");
                 }
                 case WAIT_TICKS, WAIT_MS -> {
-                    if (action.count() < 0 && action.sinceLastMs() < 0) problems.add("Action " + i + " (wait) has negative duration.");
+                    if (action.count() < 0 || action.sinceLastMs() < 0) problems.add("Action " + i + " (wait) has negative duration.");
                 }
                 default -> {}
             }
@@ -670,7 +686,7 @@ public class Macros {
             LOGGER.warn("Empty macro.");
             return;
         }
-        MacroManager.startMacro(macro.name, actions);
+        FleetNet.shareMacro(macro.name, actions);
     }
 
     public @Nullable Macro getMacro(String name) {
@@ -695,7 +711,12 @@ public class Macros {
 
     private @Nullable Macro deserializeMacro(Path file) {
         try (Reader reader = Files.newBufferedReader(file)) {
-            return macroFromJson(GSON.fromJson(reader, JsonObject.class));
+            Macro macro = macroFromJson(GSON.fromJson(reader, JsonObject.class));
+            String expected = file.getFileName().toString().replaceFirst("\\.json$", "");
+            if (macro != null && !macro.name().equals(expected)) {
+                LOGGER.warn("Macro name '{}' does not match filename '{}'", macro.name(), file.getFileName());
+            }
+            return macro;
         } catch (IOException e) {
             LOGGER.error("Error deserializing macro", e);
             return null;
@@ -734,9 +755,20 @@ public class Macros {
                 } else {
                     MacroAction action = GSON.fromJson(el, MacroAction.class);
                     if (action.kind() == null) {
+                        if (kind != null) {
+                            LOGGER.warn("Skipping incompatible macro '{}': unknown action kind '{}'", name, kind);
+                            incompatibleMacros.add(name);
+                            return null;
+                        }
                         action = MacroAction.click(action.slotId(), action.type() == null ? ContainerInput.PICKUP : action.type(), action.button());
                     } else if (action.kind() == ActionKind.CLICK && action.slotId() == -19) {
                         action = MacroAction.waitForGuiClose();
+                    }
+                    // older files used delay 0 to mean the default timeout
+                    if (fileVersion < 2 && action.delay() == 0
+                        && (action.kind() == ActionKind.WAIT_FOR_GUI || action.kind() == ActionKind.WAIT_FOR_GUI_CLOSE || action.kind() == ActionKind.WAIT_FOR_TELEPORT)) {
+                        action = new MacroAction(action.kind(), action.slotId(), action.type(), action.button(), action.count(),
+                            DEFAULT_WAIT_TIMEOUT_TICKS, action.guiTitle(), action.sinceLastMs(), action.text(), action.yaw(), action.pitch());
                     }
                     actions.add(action);
                 }
