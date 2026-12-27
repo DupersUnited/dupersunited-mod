@@ -11,18 +11,20 @@ import net.minecraft.client.gui.components.Whence;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import wtf.dupers.dupersunited.features.macros.MacroCode;
 import wtf.dupers.dupersunited.features.macros.MacroManager;
 import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.features.screens.ui.Theme;
 import wtf.dupers.dupersunited.features.screens.ui.Ui;
+import wtf.dupers.dupersunited.keybinds.KeybindManager;
 import wtf.dupers.dupersunited.mixin.accessor.MultiLineEditBoxAccessor;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Supplier;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
@@ -30,12 +32,15 @@ public class MacroEditorScreen extends Screen {
     public static final Component SCRIPT_LABEL = Component.literal("Macro script");
 
     private final Screen parent;
-    private Macros.Macro macro;
+    private final Macros.Macro macro;
 
     private String pendingName;
     private String pendingText;
+    private int pendingKey;
+    private boolean listeningForKey;
     private MultiLineEditBox editor;
     private EditBox nameField;
+    private Button bindButton;
     private List<String> errors = List.of();
     private List<String> suggestions = List.of();
     private String hint = "";
@@ -45,6 +50,7 @@ public class MacroEditorScreen extends Screen {
         this.parent = parent;
         this.macro = macro;
         this.pendingName = macro.name();
+        this.pendingKey = macro.key();
         this.pendingText = MacroCode.format(macro.actions());
         if (macro.code() != null) {
             MacroCode.Result saved = MacroCode.parse(macro.code());
@@ -62,7 +68,8 @@ public class MacroEditorScreen extends Screen {
         int w = Math.min(400, width - 20);
         int x = (width - w) / 2;
 
-        nameField = new EditBox(font, x + 42, 35, w - 42, 18, Component.literal("Macro name")) {
+        int bindWidth = Math.min(112, w / 2);
+        nameField = new EditBox(font, x + 42, 35, w - 48 - bindWidth, 18, Component.literal("Macro name")) {
             @Override
             public void insertText(String text) {
                 super.insertText(Macros.normalizeName(text));
@@ -71,6 +78,12 @@ public class MacroEditorScreen extends Screen {
         nameField.setMaxLength(64);
         nameField.setValue(pendingName);
         addRenderableWidget(nameField);
+        bindButton = addRenderableWidget(Button.builder(bindLabel(), btn -> {
+            listeningForKey = true;
+            btn.setMessage(bindLabel());
+        }).bounds(x + w - bindWidth, 35, bindWidth, 18)
+            .tooltip(Tooltip.create(Component.literal("Bind a chat or wait macro. Press a key or mouse button; Esc clears.")))
+            .build());
 
         editor = MultiLineEditBox.builder()
             .setX(x)
@@ -93,15 +106,19 @@ public class MacroEditorScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Run").withStyle(ChatFormatting.AQUA), btn -> run())
             .tooltip(Tooltip.create(Component.literal("Run this draft's chat and wait actions without saving")))
             .bounds(right - buttonWidth * 2 - 4, buttonsY, buttonWidth, 20).build());
-        addRenderableWidget(new Button(right - buttonWidth, buttonsY, buttonWidth, 20, Component.literal("Save"),
-            btn -> apply(), Supplier::get) {
-            @Override
-            protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-                int fill = isHoveredOrFocused() ? 0xFFCAF3C6 : Theme.good;
-                Ui.box(graphics, getX(), getY(), getWidth(), getHeight(), fill, isFocused() ? Theme.text : fill);
-                graphics.centeredText(font, getMessage(), getX() + getWidth() / 2, getY() + 6, Theme.header);
-            }
-        });
+        addRenderableWidget(Button.builder(Component.literal("Save").withColor(Theme.good), btn -> apply())
+            .bounds(right - buttonWidth, buttonsY, buttonWidth, 20).build());
+    }
+
+    private Component bindLabel() {
+        return listeningForKey ? Component.literal("Press a key…")
+            : Component.literal("Bind: ").append(Ui.keyName(pendingKey));
+    }
+
+    private void captureKey(int key) {
+        pendingKey = key;
+        listeningForKey = false;
+        bindButton.setMessage(bindLabel());
     }
 
     private void confirmDelete() {
@@ -118,11 +135,8 @@ public class MacroEditorScreen extends Screen {
 
     private void apply() {
         String code = editor.getValue();
-        MacroCode.Result result = MacroCode.parse(code);
-        if (!result.ok()) {
-            errors = result.errors();
-            return;
-        }
+        List<Macros.MacroAction> actions = parseDraft(code);
+        if (actions == null) return;
 
         String name = Macros.normalizeName(nameField.getValue().trim());
         if (name.isEmpty()) {
@@ -140,12 +154,16 @@ public class MacroEditorScreen extends Screen {
             errors = List.of("Name is already in use.");
             return;
         }
-        List<Macros.MacroAction> actions = result.actions();
-        MacroCode.keepUnchangedActions(macro.actions(), actions);
-        if (!macros.saveMacroEdits(macro, name, actions, code)) {
+        boolean newOrChatBinding = pendingKey != macro.key() || MacroManager.isChatOnly(macro.actions());
+        if (pendingKey != GLFW.GLFW_KEY_UNKNOWN && newOrChatBinding && !MacroManager.isChatOnly(actions)) {
+            errors = List.of("Clear the bind before saving actions other than chat or waits.");
+            return;
+        }
+        if (!macros.saveMacroEdits(macro, name, pendingKey, actions, code)) {
             errors = List.of("Could not save the macro. Your edits are still here.");
             return;
         }
+        KeybindManager.ignoreHeldRegisteredKey(pendingKey);
         mc.gui.setScreen(parent);
     }
 
@@ -154,23 +172,29 @@ public class MacroEditorScreen extends Screen {
             errors = List.of("Join a world to run a macro.");
             return;
         }
-        MacroCode.Result result = MacroCode.parse(editor.getValue());
-        if (!result.ok()) {
-            errors = result.errors();
-            return;
-        }
-        if (result.actions().isEmpty()) {
+        List<Macros.MacroAction> actions = parseDraft(editor.getValue());
+        if (actions == null) return;
+        if (actions.isEmpty()) {
             errors = List.of("Add at least one action to run the macro.");
             return;
         }
 
-        MacroCode.keepUnchangedActions(macro.actions(), result.actions());
-        Macros.Macro draft = new Macros.Macro(macro.name(), macro.key(), result.actions(), macro.description(), macro.version());
+        Macros.Macro draft = new Macros.Macro(macro.name(), pendingKey, actions, macro.description(), macro.version());
         if (!MacroManager.startVerboseChatMacro(draft)) {
             errors = List.of("Run supports chat and wait actions only.");
             return;
         }
         errors = List.of();
+    }
+
+    private @Nullable List<Macros.MacroAction> parseDraft(String code) {
+        MacroCode.Result result = MacroCode.parse(code);
+        if (!result.ok()) {
+            errors = result.errors();
+            return null;
+        }
+        MacroCode.keepUnchangedActions(macro.actions(), result.actions());
+        return result.actions();
     }
 
     @Override
@@ -246,8 +270,8 @@ public class MacroEditorScreen extends Screen {
         super.extractMenuBackground(graphics);
         refreshHints();
 
-        int w = Math.min(400, width - 20);
-        int x = (width - w) / 2;
+        int w = editor.getWidth();
+        int x = editor.getX();
 
         Ui.dim(graphics, width, height);
         Ui.box(graphics, x - 8, 8, w + 16, height - 16);
@@ -257,14 +281,8 @@ public class MacroEditorScreen extends Screen {
         graphics.text(font, syntax, x + w - font.width(syntax), 15, Theme.dim, false);
         graphics.text(font, "Name", x, 40, Theme.soft, false);
 
-        if (editor != null) {
-            int left = editor.getX();
-            int top = editor.getY();
-            int right = left + editor.getWidth();
-            int bottom = top + editor.getHeight();
-            int border = editor.isFocused() ? Theme.info : Theme.border;
-            Ui.box(graphics, left - 1, top - 1, right - left + 2, bottom - top + 2, Theme.inset, border);
-        }
+        int border = editor.isFocused() ? Theme.info : Theme.border;
+        Ui.box(graphics, x - 1, editor.getY() - 1, w + 2, editor.getHeight() + 2, Theme.inset, border);
 
         if (errors.isEmpty()) {
             graphics.text(font, font.plainSubstrByWidth(hint, w), x, height - 70, Theme.soft, false);
@@ -284,6 +302,10 @@ public class MacroEditorScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent input) {
+        if (listeningForKey) {
+            captureKey(input.key() == GLFW.GLFW_KEY_ESCAPE ? GLFW.GLFW_KEY_UNKNOWN : input.key());
+            return true;
+        }
         if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
             apply();
             return true;
@@ -295,5 +317,14 @@ public class MacroEditorScreen extends Screen {
             return true;
         }
         return super.keyPressed(input);
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+        if (listeningForKey) {
+            captureKey(click.button());
+            return true;
+        }
+        return super.mouseClicked(click, doubled);
     }
 }

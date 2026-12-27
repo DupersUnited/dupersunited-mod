@@ -84,7 +84,7 @@ public class MacroManager {
         return true;
     }
 
-    private static boolean isChatOnly(List<Macros.MacroAction> steps) {
+    public static boolean isChatOnly(List<Macros.MacroAction> steps) {
         for (Macros.MacroAction action : steps) {
             switch (action.kind()) {
                 case SEND_CHAT, WAIT_TICKS, WAIT_MS -> {}

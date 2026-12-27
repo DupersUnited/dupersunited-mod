@@ -146,6 +146,12 @@ public final class KeybindManager {
         registeredKeybinds.put(keybind.getName(), keybind);
     }
 
+    public static void ignoreHeldRegisteredKey(int key) {
+        if (key != GLFW.GLFW_KEY_UNKNOWN && getInputState(mc.getWindow().handle(), key) == GLFW.GLFW_PRESS) {
+            heldRegistered.add(key);
+        }
+    }
+
     public static void unregisterKeybind(String id) {
         registeredKeybinds.remove(id);
     }

@@ -1,6 +1,5 @@
 package wtf.dupers.dupersunited.features.screens.mainmenu;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -22,6 +21,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.*;
 
 import static wtf.dupers.dupersunited.features.screens.ui.Theme.*;
+import static wtf.dupers.dupersunited.features.screens.ui.Ui.keyName;
 
 public class KeybindScreen extends DuScreen {
     private int scrollOffset = 0;
@@ -190,7 +190,7 @@ public class KeybindScreen extends DuScreen {
             if (row instanceof Row.ModuleRow(Module module)) {
                 boolean listening = module == listeningModule;
                 this.addRenderableWidget(Button.builder(
-                    listening ? Component.literal("[ press a key ]") : getKeyText(module.getKeybind()),
+                    listening ? Component.literal("[ press a key ]") : keyName(module.getKeybind()),
                     _ -> {
                         listeningModule = (listeningModule == module) ? null : module;
                         listeningKeybind = null;
@@ -210,7 +210,7 @@ public class KeybindScreen extends DuScreen {
             } else if (row instanceof Row.KeybindRow(Keybind keybind)) {
                 boolean listening = keybind == listeningKeybind;
                 this.addRenderableWidget(Button.builder(
-                    listening ? Component.literal("[ press a key ]") : getKeyText(keybind.getKeyCode()),
+                    listening ? Component.literal("[ press a key ]") : keyName(keybind.getKeyCode()),
                     _ -> {
                         listeningKeybind = (listeningKeybind == keybind) ? null : keybind;
                         listeningModule = null;
@@ -230,7 +230,7 @@ public class KeybindScreen extends DuScreen {
             } else if (row instanceof Row.MacroRow(Macros.Macro macro)) {
                 boolean listening = macro.name().equals(listeningMacro);
                 this.addRenderableWidget(Button.builder(
-                    listening ? Component.literal("[ press a key ]") : getKeyText(macro.key()),
+                    listening ? Component.literal("[ press a key ]") : keyName(macro.key()),
                     _ -> {
                         listeningMacro = listening ? null : macro.name();
                         listeningModule = null;
@@ -424,34 +424,5 @@ public class KeybindScreen extends DuScreen {
         }
 
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-    }
-
-
-    private Component getKeyText(int key) {
-        if (key == GLFW.GLFW_KEY_UNKNOWN) return Component.literal("unbound").withStyle(ChatFormatting.WHITE);
-        if (key >= GLFW.GLFW_MOUSE_BUTTON_1 && key <= GLFW.GLFW_MOUSE_BUTTON_LAST) {
-            String name = switch (key) {
-                case GLFW.GLFW_MOUSE_BUTTON_LEFT -> "MOUSE LEFT";
-                case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> "MOUSE RIGHT";
-                case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> "MOUSE MIDDLE";
-                default -> "MOUSE " + (key + 1);
-            };
-            return Component.literal(name);
-        }
-
-        if (key < 0) {
-            int btn = (-key) - 100;
-            if (btn >= GLFW.GLFW_MOUSE_BUTTON_1 && btn <= GLFW.GLFW_MOUSE_BUTTON_LAST) {
-                String name = switch (btn) {
-                    case GLFW.GLFW_MOUSE_BUTTON_LEFT -> "MOUSE LEFT";
-                    case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> "MOUSE RIGHT";
-                    case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> "MOUSE MIDDLE";
-                    default -> "MOUSE " + (btn + 1);
-                };
-                return Component.literal(name);
-            }
-            return Component.literal("UNKNOWN");
-        }
-        return Component.literal(InputConstants.Type.KEYSYM.getOrCreate(key).getDisplayName().getString().toUpperCase());
     }
 }

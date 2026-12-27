@@ -616,13 +616,17 @@ public class Macros {
     }
 
     public boolean saveMacroEdits(Macro existing, String newName, List<MacroAction> actions, String code) {
+        return saveMacroEdits(existing, newName, existing.key(), actions, code);
+    }
+
+    public boolean saveMacroEdits(Macro existing, String newName, int key, List<MacroAction> actions, String code) {
         if (!isValidMacroName(newName) || !isValidMacroName(existing.name())) return false;
         newName = normalizeName(newName);
         String oldName = existing.name();
         boolean renamed = !oldName.equals(newName);
         Path newFile = MACRO_DIR.resolve(newName + ".json");
         if (renamed && (registeredMacros.containsKey(newName) || Files.exists(newFile))) return false;
-        Macro updated = new Macro(newName, existing.key(), new ArrayList<>(actions), existing.description(), MACRO_VERSION, code);
+        Macro updated = new Macro(newName, key, new ArrayList<>(actions), existing.description(), MACRO_VERSION, code);
         if (!saveMacroToDisk(updated)) return false;
         if (renamed) {
             try {

@@ -2,6 +2,7 @@ package wtf.dupers.dupersunited.keybinds;
 
 import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
+import wtf.dupers.dupersunited.features.screens.macroscreen.MacroEditorScreen;
 import wtf.dupers.dupersunited.features.screens.mainmenu.KeybindScreen;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
@@ -31,11 +32,10 @@ public class ClickGuiKeybind {
     public static void onKey(int key, int action) {
         if (action != GLFW.GLFW_PRESS) return;
         if (key != ((KeyBindingAccessor) keyBinding).dupersunited$getBoundKey().getValue()) return;
-        if (mc.gui.screen() instanceof ClickGui) return;
-        if (mc.gui.screen() instanceof KeybindScreen) return;
+        Screen parentScreen = mc.gui.screen();
+        if (parentScreen instanceof ClickGui || parentScreen instanceof KeybindScreen || parentScreen instanceof MacroEditorScreen) return;
         if (isTextFieldFocused()) return;
 
-        Screen parentScreen = mc.gui.screen();
         mc.execute(() -> mc.gui.setScreen(new ClickGui(parentScreen)));
     }
 

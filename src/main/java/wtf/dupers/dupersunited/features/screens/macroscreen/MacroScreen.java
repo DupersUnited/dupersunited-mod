@@ -7,8 +7,9 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
+import wtf.dupers.dupersunited.features.screens.ui.Theme;
+import wtf.dupers.dupersunited.features.screens.ui.Ui;
 import wtf.dupers.dupersunited.utils.ColorUtil;
-import org.lwjgl.glfw.GLFW;
 import java.util.*;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
@@ -67,18 +68,14 @@ public class MacroScreen extends DuScreen {
             boolean hov = mouseX >= x + PAD && mouseX <= x + w - PAD && mouseY >= ry && mouseY <= ry + CELL - 5;
 
             graphics.fill(x + PAD, ry, x + w - PAD, ry + CELL - 5, hov ? 0x44CDD6F4 : ColorUtil.DEEP_INDIGO);
-            graphics.text(font, m.name(), x + PAD + 10, ry + 6, 0xFFFFFFFF);
-            graphics.text(font, Component.literal(getBindName(m.key())).withStyle(ChatFormatting.GRAY), x + w - 70, ry + 6, 0xFFFFFFFF);
+            String bind = Ui.keyName(m.key()).getString();
+            int bindX = x + w - PAD - 8 - font.width(bind);
+            int nameX = x + PAD + 10;
+            graphics.text(font, font.plainSubstrByWidth(m.name(), Math.max(0, bindX - nameX - 8)), nameX, ry + 6, Theme.text);
+            graphics.text(font, bind, bindX, ry + 6, Theme.soft);
         }
 
         graphics.disableScissor();
-    }
-
-    private String getBindName(int code) {
-        if (code == GLFW.GLFW_KEY_UNKNOWN || code == 0) return "NONE";
-        if (code < 0) return "MOUSE " + (code + 100);
-        String n = GLFW.glfwGetKeyName(code, 0);
-        return (n != null) ? n.toUpperCase() : "KEY " + code;
     }
 
     @Override
