@@ -19,8 +19,20 @@ public class MultiLineEditBoxMixin {
     private void colorComments(GuiGraphicsExtractor graphics, Font font, String text, int x, int y, int color, boolean shadow,
                                Operation<Void> original, @Local MultilineTextField.StringView line) {
         MultiLineEditBox editor = (MultiLineEditBox) (Object) this;
-        if (editor.getMessage() == MacroEditorScreen.SCRIPT_LABEL && MacroCode.isCommentAt(editor.getValue(), line.beginIndex())) {
-            color = 0xFF929BA8;
+        if (editor.getMessage() == MacroEditorScreen.SCRIPT_LABEL) {
+            int commentStart = MacroCode.commentStartAt(editor.getValue(), line.beginIndex());
+            int commentOffset = commentStart - line.beginIndex();
+            if (commentStart >= 0 && commentOffset < text.length()) {
+                commentOffset = Math.max(0, commentOffset);
+                String beforeComment = text.substring(0, commentOffset);
+                if (!beforeComment.isEmpty()) {
+                    original.call(graphics, font, beforeComment, x, y, color, shadow);
+                }
+                String comment = text.substring(commentOffset);
+                original.call(
+                    graphics, font, comment, x + font.width(beforeComment), y, 0xFF666666, shadow);
+                return;
+            }
         }
         original.call(graphics, font, text, x, y, color, shadow);
     }

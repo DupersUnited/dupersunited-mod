@@ -53,14 +53,35 @@ public final class MacroCode {
         return start < text.length() && text.charAt(start) == '#';
     }
 
+    public static int commentStartAt(String text, int index) {
+        int start = text.lastIndexOf('\n', index - 1) + 1;
+        int end = text.indexOf('\n', index);
+        if (end < 0) end = text.length();
+
+        boolean quoted = false;
+        for (int i = start; i < end; i++) {
+            char c = text.charAt(i);
+            if (quoted) {
+                if (c == '\\' && i + 1 < end) i++;
+                else if (c == '"') quoted = false;
+            } else if (c == '"') {
+                quoted = true;
+            } else if (c == '#') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     public static Result parse(String text) {
         List<Macros.MacroAction> actions = new ArrayList<>();
         List<String> errors = new ArrayList<>();
 
         String[] lines = text.split("\\R", -1);
         for (int i = 0; i < lines.length; i++) {
-            String line = lines[i].trim();
-            if (line.isEmpty() || isCommentAt(line, 0)) continue;
+            int commentStart = commentStartAt(lines[i], 0);
+            String line = lines[i].substring(0, commentStart < 0 ? lines[i].length() : commentStart).trim();
+            if (line.isEmpty()) continue;
             try {
                 actions.add(parseLine(line));
             } catch (Exception e) {
