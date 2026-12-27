@@ -108,13 +108,6 @@ public class ConfigManager {
         ClickGui.categoryCollapsed.forEach(clickguiCategoryCollapsed::addProperty);
         root.add("clickguiCategoryCollapsed", clickguiCategoryCollapsed);
 
-        if (ClickGui.hudPanelPosition != null) {
-            JsonObject clickguiHudPanelPosition = new JsonObject();
-            clickguiHudPanelPosition.addProperty("x", ClickGui.hudPanelPosition.x());
-            clickguiHudPanelPosition.addProperty("y", ClickGui.hudPanelPosition.y());
-            root.add("clickguiHudPanelPosition", clickguiHudPanelPosition);
-        }
-
         if (!unregisteredData.isEmpty()) {
             unregisteredData.asMap().forEach(root::add);
             unregisteredData.asMap().clear();
@@ -245,11 +238,6 @@ public class ConfigManager {
                 root.getAsJsonObject("clickguiCategoryCollapsed").asMap().forEach((category, collapsed) -> {
                     ClickGui.categoryCollapsed.put(category, collapsed.getAsBoolean());
                 });
-            }
-
-            if (root.has("clickguiHudPanelPosition")) {
-                JsonObject position = root.getAsJsonObject("clickguiHudPanelPosition");
-                ClickGui.hudPanelPosition = new Vector2i(position.get("x").getAsInt(), position.get("y").getAsInt());
             }
         });
     }

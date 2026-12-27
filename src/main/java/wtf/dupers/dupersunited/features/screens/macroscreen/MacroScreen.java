@@ -3,27 +3,26 @@ package wtf.dupers.dupersunited.features.screens.macroscreen;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import wtf.dupers.dupersunited.features.macros.Macros;
+import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
 import wtf.dupers.dupersunited.utils.ColorUtil;
 import org.lwjgl.glfw.GLFW;
 import java.util.*;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
-public class MacroScreen extends Screen {
-    private final Screen parent;
+public class MacroScreen extends DuScreen {
     private static final int CELL = 30, PAD = 10;
+    private static final int CREATE_TOP = 52, CREATE_BOTTOM = 72;
 
     private double scrollOffset = 0;
-    private static final int LIST_TOP = 70;
+    private static final int LIST_TOP = 82;
     private static final int LIST_BOTTOM_MARGIN = 10;
 
     public MacroScreen(Screen parent) {
-        super(Component.literal("Macro Manager"));
-        this.parent = parent;
+        super(Component.literal("Macro Manager"), parent, "Macros");
     }
 
     private int getListBottom() {
@@ -45,14 +44,15 @@ public class MacroScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         super.extractMenuBackground(graphics);
-        int w = 300, x = (width - w) / 2;
+        drawStructure(graphics, mouseX, mouseY);
+        int w = Math.min(300, width), x = (width - w) / 2;
 
-        graphics.fill(x, 10, x + w, height - 10, ColorUtil.DEEP_SAPPHIRE);
-        graphics.centeredText(font, Component.literal("MACRO MANAGER").withStyle(ChatFormatting.BOLD), x + w/2, 20, 0xFFFFFFFF);
+        graphics.fill(x, 28, x + w, height - 10, ColorUtil.DEEP_SAPPHIRE);
+        graphics.centeredText(font, Component.literal("MACRO MANAGER").withStyle(ChatFormatting.BOLD), x + w/2, 34, 0xFFFFFFFF);
 
-        boolean hovNew = mouseX >= x + PAD && mouseX <= x + w - PAD && mouseY >= 40 && mouseY <= 60;
-        graphics.fill(x + PAD, 40, x + w - PAD, 60, hovNew ? 0x66CDD6F4 : ColorUtil.FADED_INDIGO);
-        graphics.centeredText(font, Component.literal("Create New Macro").withStyle(ChatFormatting.AQUA), x + w/2, 45, 0xFFFFFFFF);
+        boolean hovNew = mouseX >= x + PAD && mouseX <= x + w - PAD && mouseY >= CREATE_TOP && mouseY < CREATE_BOTTOM;
+        graphics.fill(x + PAD, CREATE_TOP, x + w - PAD, CREATE_BOTTOM, hovNew ? 0x66CDD6F4 : ColorUtil.FADED_INDIGO);
+        graphics.centeredText(font, Component.literal("Create New Macro").withStyle(ChatFormatting.AQUA), x + w/2, CREATE_TOP + 5, 0xFFFFFFFF);
 
         List<Macros.Macro> macros = macros();
 
@@ -91,10 +91,10 @@ public class MacroScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent click, boolean secondary) {
-        int w = 300, x = (width - w) / 2;
+        int w = Math.min(300, width), x = (width - w) / 2;
         double mx = click.x(), my = click.y();
 
-        if (mx >= x + PAD && mx <= x + w - PAD && my >= 40 && my <= 60) {
+        if (mx >= x + PAD && mx <= x + w - PAD && my >= CREATE_TOP && my < CREATE_BOTTOM) {
             String baseName = "New Macro";
             String finalName = baseName;
             int count = 1;
@@ -115,7 +115,7 @@ public class MacroScreen extends Screen {
             int ry = (int) (LIST_TOP + (i * CELL) - scrollOffset);
             if (ry + CELL - 5 < LIST_TOP || ry > getListBottom()) continue;
 
-            if (mx >= x + PAD && mx <= x + w - PAD && my >= ry && my <= ry + CELL - 5) {
+            if (mx >= x + PAD && mx <= x + w - PAD && my >= Math.max(ry, LIST_TOP) && my <= Math.min(ry + CELL - 5, getListBottom())) {
                 mc.gui.setScreen(new MacroEditorScreen(this, macros.get(i)));
                 return true;
             }
@@ -123,12 +123,4 @@ public class MacroScreen extends Screen {
         return super.mouseClicked(click, secondary);
     }
 
-    @Override
-    public boolean keyPressed(KeyEvent input) {
-        if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
-            mc.gui.setScreen(parent);
-            return true;
-        }
-        return super.keyPressed(input);
-    }
 }

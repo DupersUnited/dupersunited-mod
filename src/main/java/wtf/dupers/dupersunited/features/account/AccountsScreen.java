@@ -20,6 +20,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
 import wtf.dupers.dupersunited.features.proxies.*;
+import wtf.dupers.dupersunited.features.screens.mainmenu.CapeScreen;
 import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
@@ -28,7 +29,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.FileReader;
-import java.net.http.HttpResponse;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
@@ -48,7 +48,7 @@ public class AccountsScreen extends DuScreen {
     private static final Map<String, Long> HEAD_RETRY_AT = new HashMap<>();
 
     private static final int ROW_HEIGHT = 24;
-    private static final int START_Y = 74;
+    private static final int START_Y = 96;
     private static final int MAX_VISIBLE = 16;
 
     public AccountsScreen(Screen parent) {
@@ -163,7 +163,7 @@ public class AccountsScreen extends DuScreen {
     }
 
     private int visibleRows() {
-        return Math.clamp((this.height - 100) / ROW_HEIGHT, 1, MAX_VISIBLE);
+        return Math.clamp((this.height - START_Y - 26) / ROW_HEIGHT, 1, MAX_VISIBLE);
     }
 
     private void applyFilter() {
@@ -206,6 +206,13 @@ public class AccountsScreen extends DuScreen {
         this.clearWidgets();
         this.addRenderableWidget(searchField);
         this.addRenderableWidget(pathField);
+
+        this.addRenderableWidget(Button.builder(
+            Component.literal("Manage Capes"),
+            _ -> mc.gui.setScreen(new CapeScreen(this))
+        ).bounds(this.width / 2 - 50, 70, 100, 18)
+            .tooltip(Tooltip.create(Component.literal("Manage capes for the signed-in account")))
+            .build());
 
         this.addRenderableWidget(Button.builder(
             Component.literal("SSID"),
