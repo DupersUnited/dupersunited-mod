@@ -96,18 +96,29 @@ public class MacroEditorScreen extends Screen {
         setInitialFocus(editor);
         refreshHints();
 
-        int buttonWidth = Math.min(72, (w - 12) / 4);
+        int buttonWidth = Math.min(64, (w - 16) / 5);
         int buttonsY = height - 34;
         int right = x + w;
         addRenderableWidget(Button.builder(Component.literal("Delete").withStyle(ChatFormatting.RED), btn -> confirmDelete())
             .bounds(x, buttonsY, buttonWidth, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Tips").withStyle(ChatFormatting.BLUE), btn -> {})
+            .tooltip(Tooltip.create(helpmeplzTooltip()))
+            .bounds(x + buttonWidth + 4, buttonsY, buttonWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> mc.gui.setScreen(parent))
-            .bounds(right - buttonWidth * 3 - 8, buttonsY, buttonWidth, 20).build());
+            .bounds(right - buttonWidth * 3 - 12, buttonsY, buttonWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Run").withStyle(ChatFormatting.AQUA), btn -> run())
             .tooltip(Tooltip.create(Component.literal("Run this draft's chat and wait actions without saving")))
-            .bounds(right - buttonWidth * 2 - 4, buttonsY, buttonWidth, 20).build());
+            .bounds(right - buttonWidth * 2 - 8, buttonsY, buttonWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Save").withColor(Theme.good), btn -> apply())
             .bounds(right - buttonWidth, buttonsY, buttonWidth, 20).build());
+    }
+
+    private Component helpmeplzTooltip() {
+        String text = String.join("\n", MacroCode.ACTION_HINTS.entrySet().stream()
+            .sorted(java.util.Map.Entry.comparingByKey())
+            .map(entry -> "• " + entry.getKey() + " - " + entry.getValue())
+            .toList());
+        return Component.literal(text);
     }
 
     private Component bindLabel() {
@@ -244,9 +255,9 @@ public class MacroEditorScreen extends Screen {
         String trimmed = info.line().strip();
         String action = trimmed.isEmpty() ? "" : trimmed.split("\\s+")[0].toLowerCase(Locale.ROOT);
         if (action.isEmpty()) {
-            hint = "Type an action name. Tab completes it.";
+            hint = "Type an action name, pressing tab will complete it.";
         } else {
-            hint = MacroCode.ACTION_HINTS.getOrDefault(action, "Unknown action. Tab completes names.");
+            hint = MacroCode.ACTION_HINTS.getOrDefault(action, "Unknown action! Press Tab for suggestions.");
         }
     }
 
