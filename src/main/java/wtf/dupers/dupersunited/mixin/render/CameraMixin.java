@@ -38,25 +38,10 @@ public abstract class CameraMixin {
         FreeLookModule freeLook = MainClient.MODULE_MANAGER.getModule(FreeLookModule.class);
         if (freeLook == null || !freeLook.isEnabled()) return;
 
-        double renderX = entity.getPosition(tickDelta).x;
-        double renderY = entity.getPosition(tickDelta).y + entity.getEyeHeight();
-        double renderZ = entity.getPosition(tickDelta).z;
-
-        double distance = 4.0;
-        double radYaw   = Math.toRadians(freeLook.smoothYaw);
-
-        double x = renderX - Math.sin(radYaw) * distance;
-        double z = renderZ + Math.cos(radYaw) * distance;
-
-        this.setPosition(new Vec3(x, renderY, z));
-
-        double dx = renderX - x;
-        double dy = 0;
-        double dz = renderZ - z;
-
-        float facingYaw   = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        float facingPitch = -(float) Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
-
-        this.setRotation(facingYaw, facingPitch);
+        float yaw = freeLook.cameraYaw + 180f;
+        float pitch = freeLook.cameraPitch;
+        Vec3 eye = entity.getPosition(tickDelta).add(0, entity.getEyeHeight(), 0);
+        this.setPosition(eye.subtract(Vec3.directionFromRotation(pitch, yaw).scale(4.0)));
+        this.setRotation(yaw, pitch);
     }
 }

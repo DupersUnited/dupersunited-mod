@@ -13,7 +13,7 @@ public class FreeLookModule extends Module {
     public final FloatSetting sensitivity = register(new FloatSetting("Sensitivity", 8f, 0f, 20f));
 
     public float cameraYaw;
-    public float smoothYaw;
+    public float cameraPitch;
 
     public FreeLookModule() {
         super("FreeLook", "Allows you to orbit your camera around your player without moving your head.", Category.render);
@@ -24,7 +24,7 @@ public class FreeLookModule extends Module {
     protected void onEnable() {
         if (mc.player == null) return;
         cameraYaw = mc.player.getYRot();
-        smoothYaw = cameraYaw;
+        cameraPitch = mc.player.getXRot();
         mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
     }
 
