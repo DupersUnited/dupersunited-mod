@@ -4,6 +4,7 @@ import com.google.gson.*;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
+import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.features.screens.hud.HudEditorScreen;
 import wtf.dupers.dupersunited.features.screens.hud.HudElement;
 import wtf.dupers.dupersunited.api.keybind.Keybind;
@@ -165,6 +166,19 @@ public class ConfigManager {
 
             boolean backwardsCompat = !root.has("modules");
             JsonObject modulesObj = backwardsCompat ? root : root.getAsJsonObject("modules");
+
+            for (String key : List.of("MacroGuiSettings", "dupersunited:MacroGuiSettings", "MacroSettings", "dupersunited:MacroSettings")) {
+                if (!(modulesObj.remove(key) instanceof JsonObject module)
+                    || !(module.get("settings") instanceof JsonObject settings)) continue;
+                ModSettings.readMacroSettings(settings);
+                JsonElement recordKey = settings.get(Macros.RECORD_KEYBIND.getName());
+                if (recordKey != null) {
+                    try {
+                        Macros.RECORD_KEYBIND.setKeyCode(recordKey.getAsInt());
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
 
             if (root.has("modSettings")) {
                 ModSettings.readJson(root.get("modSettings"));

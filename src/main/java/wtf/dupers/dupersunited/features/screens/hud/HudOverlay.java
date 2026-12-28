@@ -8,7 +8,7 @@ import wtf.dupers.dupersunited.api.module.Module;
 import wtf.dupers.dupersunited.features.glitchutils.SaveGuiManager;
 import wtf.dupers.dupersunited.features.ServerInviteManager;
 import wtf.dupers.dupersunited.features.macros.MacroManager;
-import wtf.dupers.dupersunited.modules.glitcha.MacroSettingsModule;
+import wtf.dupers.dupersunited.features.ModSettings;
 import wtf.dupers.dupersunited.modules.glitcha.TpsCounterModule;
 import wtf.dupers.dupersunited.modules.render.HudModule;
 import wtf.dupers.dupersunited.modules.render.PanicModule;
@@ -50,18 +50,17 @@ public final class HudOverlay {
                 });
             }
 
-            MacroSettingsModule macroSettings = MainClient.MODULE_MANAGER.getModule(MacroSettingsModule.class);
             boolean macroRunning = MacroManager.isRunning();
-            if (macroRunning || (macroSettings != null && macroSettings.alwaysShowHudSetting.getValue())) {
+            if (macroRunning || ModSettings.alwaysShowMacroHud.getValue()) {
                 drawScaled(graphics, HudEditorScreen.MACRO, () -> {
                     Component l1 = Component.literal("Active Macro").withStyle(ChatFormatting.LIGHT_PURPLE);
                     Component l2 = macroRunning
                         ? Component.literal("> ").withStyle(ChatFormatting.DARK_GRAY)
-                        .append(Component.literal(MacroManager.getRunningName()).withStyle(ChatFormatting.DARK_PURPLE))
+                        .append(Component.literal(MacroManager.getRunningName() + " · " + MacroManager.getRunStatus()).withStyle(ChatFormatting.DARK_PURPLE))
                         : Component.literal("> None").withStyle(ChatFormatting.DARK_GRAY);
 
                     int xO1 = HudEditorScreen.MACRO.rightAligned ? HudEditorScreen.MACRO.getW() - mc.font.width(l1) : 0;
-                    int xO2 = HudEditorScreen.MACRO.rightAligned ? HudEditorScreen.MACRO.getW() - mc.font.width(l2) : 0;
+                    int xO2 = HudEditorScreen.MACRO.rightAligned ? (int) (HudEditorScreen.MACRO.getW() / HudEditorScreen.MACRO.scale) - mc.font.width(l2) : 0;
 
                     graphics.text(mc.font, l1, xO1, 0, 0xFFFFFFFF, true);
                     graphics.text(mc.font, l2, xO2, 12, 0xFFFFFFFF, true);

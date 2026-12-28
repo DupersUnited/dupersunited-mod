@@ -10,11 +10,9 @@ import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.features.ModSettings;
 import wtf.dupers.dupersunited.features.glitchutils.*;
-import wtf.dupers.dupersunited.modules.glitcha.MacroSettingsModule;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +23,7 @@ public class MacroManager {
 
     private static List<Macros.MacroAction> activeSequence = new ArrayList<>();
     private static int currentIndex = -1;
+    private static List<Integer> sourceLines = List.of();
     private static String runningMacroName = "";
 
     private static long lastActionTick = 0;
@@ -41,16 +40,12 @@ public class MacroManager {
     private static int teleportSeqAtAction = 0;
     private static double lastTeleportDistance = 0;
 
-    private static MacroSettingsModule getSettings() {
-        return MainClient.MODULE_MANAGER.getModule(MacroSettingsModule.class);
-    }
-
     private static long firstClickDelay() {
-        return getSettings().firstClickDelaySetting.getValue().longValue();
+        return ModSettings.macroFirstClickDelay.getValue().longValue();
     }
 
     private static long clickInterval() {
-        return getSettings().clickIntervalSetting.getValue().longValue();
+        return ModSettings.macroClickInterval.getValue().longValue();
     }
 
     private static long firstClickDelayTicks() {
@@ -62,7 +57,7 @@ public class MacroManager {
     }
 
     private static long msToTicks(long ms) {
-        return Math.max(1, (ms + 49) / 50);
+        return Math.max(1, ms / 50 + (ms % 50 > 0 ? 1 : 0));
     }
 
     private static long actionDelay(Macros.MacroAction action) {
@@ -79,7 +74,7 @@ public class MacroManager {
 
     public static boolean startVerboseChatMacro(Macros.Macro macro) {
         if (macro.actions().isEmpty() || !isChatOnly(macro.actions())) return false;
-        startMacro(macro.name(), macro.actions());
+        startMacro(macro);
         verboseChat = true;
         return true;
     }
@@ -94,11 +89,13 @@ public class MacroManager {
         return true;
     }
 
-    public static void startMacro(String name, List<Macros.MacroAction> steps) {
+    public static void startMacro(Macros.Macro macro) {
+        List<Macros.MacroAction> steps = macro.actions();
         verboseChat = false;
         chatOnly = isChatOnly(steps);
-        runningMacroName = name;
+        runningMacroName = macro.name();
         activeSequence = new ArrayList<>(steps);
+        sourceLines = MacroCode.parse(MacroCode.restoreDraft(macro.code(), steps)).lines();
         currentIndex = 0;
         lastLoggedIndex = -1;
         waitingForFirstClick = true;
@@ -153,14 +150,34 @@ public class MacroManager {
         return runningMacroName;
     }
 
+    public static String getRunStatus() {
+        if (!isRunning()) return "Idle";
+        if (currentIndex >= activeSequence.size()) return "Finishing";
+        String state = paused && !stepOnce ? "Paused" : switch (activeSequence.get(currentIndex).kind()) {
+            case CLICK, WAIT_FOR_GUI -> "Waiting for GUI";
+            case WAIT_FOR_GUI_CLOSE -> "Waiting for GUI to close";
+            case WAIT_FOR_TELEPORT -> "Waiting for teleport";
+            case WAIT_MS, WAIT_TICKS -> "Waiting";
+            default -> "Running";
+        };
+        return state + " · " + stepLocation();
+    }
+
+    private static String stepLocation() {
+        return currentIndex < sourceLines.size() ? "line " + sourceLines.get(currentIndex)
+            : "step " + (currentIndex + 1) + "/" + activeSequence.size();
+    }
+
     public static void tick() {
-        tickCount++;
         if (currentIndex == -1) return;
 
-        if (mc.player == null || mc.gameMode == null) return;
+        if (mc.player == null || mc.gameMode == null) {
+            stop();
+            return;
+        }
 
         if (paused && !stepOnce) return;
-        stepOnce = false;
+        tickCount++;
 
         if (currentIndex >= activeSequence.size()) {
             long delay = waitingForFirstClick ? firstClickDelayTicks() : clickIntervalTicks();
@@ -219,7 +236,7 @@ public class MacroManager {
                             .withStyle(ChatFormatting.RED)
                             .append(Component.literal("Invalid Slot ID " + slotId + " for menu size " + maxSlots + ". Skipping.")), true);
                     }
-                    currentIndex++;
+                    advance();
                     return;
                 }
 
@@ -365,16 +382,14 @@ public class MacroManager {
     private static boolean waitTimedOut(Macros.MacroAction action) {
         if (tickCount - lastActionTick < action.waitTimeoutTicks()) return false;
 
-        if (ModSettings.showDebugMessages.getValue()) {
-            MainCommand.sendMessage(Component.literal("[Debug] ").withStyle(ChatFormatting.DARK_GRAY)
-                .append(Component.literal(runningMacroName + " ").withStyle(ChatFormatting.AQUA))
-                .append(Component.literal("wait timed out").withStyle(ChatFormatting.RED)), true);
-        }
-        advance();
+        MainCommand.sendMessage(Component.literal(runningMacroName + ": timed out at " + stepLocation())
+            .withStyle(ChatFormatting.RED), true);
+        stop();
         return true;
     }
 
     private static void advance() {
+        stepOnce = false;
         currentIndex++;
         waitingForFirstClick = false;
         lastActionTick = tickCount;

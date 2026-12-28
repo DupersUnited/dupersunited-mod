@@ -2,9 +2,14 @@ package wtf.dupers.dupersunited.features.screens.macroscreen;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import wtf.dupers.dupersunited.features.ConfigManager;
+import wtf.dupers.dupersunited.features.ModSettings;
+import wtf.dupers.dupersunited.features.macros.MacroManager;
 import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
 import wtf.dupers.dupersunited.features.screens.ui.Theme;
@@ -19,11 +24,47 @@ public class MacroScreen extends DuScreen {
     private static final int CREATE_TOP = 52, CREATE_BOTTOM = 72;
 
     private double scrollOffset = 0;
+    private Button stopButton;
     private static final int LIST_TOP = 82;
     private static final int LIST_BOTTOM_MARGIN = 10;
 
     public MacroScreen(Screen parent) {
         super(Component.literal("Macro Manager"), parent, "Macros");
+    }
+
+    @Override
+    protected void init() {
+        int w = Math.min(300, width), x = (width - w) / 2;
+        int buttonWidth = (w - PAD * 2 - 12) / 3;
+        addRenderableWidget(Button.builder(Component.literal("New Macro").withStyle(ChatFormatting.AQUA), btn -> {
+            Macros registry = Macros.getInstance();
+            String name = registry.getUniqueMacroName("new-macro");
+            registry.createMacro(name);
+            Macros.Macro created = registry.getMacro(name);
+            if (created != null) mc.gui.setScreen(new MacroEditorScreen(this, created));
+        }).bounds(x + PAD, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP).build());
+        addRenderableWidget(Button.builder(macroHudLabel(), btn -> {
+            ModSettings.alwaysShowMacroHud.toggle();
+            btn.setMessage(macroHudLabel());
+            ConfigManager.save();
+        }).bounds(x + PAD + buttonWidth + 6, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP)
+            .tooltip(Tooltip.create(Component.literal("Show the macro HUD even when no macro is running.")))
+            .build());
+        addRenderableWidget(Button.builder(Component.literal("Defaults"), btn -> mc.gui.setScreen(new MacroDefaultsScreen(this)))
+            .bounds(x + w - PAD - buttonWidth, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP).build());
+        stopButton = addRenderableWidget(Button.builder(Component.literal("Stop"), btn -> MacroManager.stop())
+            .bounds(x + w - PAD - 36, 30, 36, 16).build());
+        stopButton.visible = MacroManager.isRunning();
+    }
+
+    @Override
+    public void tick() {
+        stopButton.visible = MacroManager.isRunning();
+    }
+
+    private Component macroHudLabel() {
+        String label = ModSettings.alwaysShowMacroHud.getValue() ? "HUD: Always" : "HUD: Running";
+        return Component.literal(label);
     }
 
     private int getListBottom() {
@@ -51,10 +92,6 @@ public class MacroScreen extends DuScreen {
         graphics.fill(x, 28, x + w, height - 10, ColorUtil.DEEP_SAPPHIRE);
         graphics.centeredText(font, Component.literal("MACRO MANAGER").withStyle(ChatFormatting.BOLD), x + w/2, 34, 0xFFFFFFFF);
 
-        boolean hovNew = mouseX >= x + PAD && mouseX <= x + w - PAD && mouseY >= CREATE_TOP && mouseY < CREATE_BOTTOM;
-        graphics.fill(x + PAD, CREATE_TOP, x + w - PAD, CREATE_BOTTOM, hovNew ? 0x66CDD6F4 : ColorUtil.FADED_INDIGO);
-        graphics.centeredText(font, Component.literal("Create New Macro").withStyle(ChatFormatting.AQUA), x + w/2, CREATE_TOP + 5, 0xFFFFFFFF);
-
         List<Macros.Macro> macros = macros();
 
         graphics.enableScissor(x + PAD, LIST_TOP, x + w - PAD, getListBottom());
@@ -76,6 +113,7 @@ public class MacroScreen extends DuScreen {
         }
 
         graphics.disableScissor();
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 
     @Override
@@ -91,14 +129,7 @@ public class MacroScreen extends DuScreen {
         int w = Math.min(300, width), x = (width - w) / 2;
         double mx = click.x(), my = click.y();
 
-        if (mx >= x + PAD && mx <= x + w - PAD && my >= CREATE_TOP && my < CREATE_BOTTOM) {
-            Macros registry = Macros.getInstance();
-            String name = registry.getUniqueMacroName("new-macro");
-            registry.createMacro(name);
-            Macros.Macro created = registry.getMacro(name);
-            if (created != null) mc.gui.setScreen(new MacroEditorScreen(this, created));
-            return true;
-        }
+        if (super.mouseClicked(click, secondary)) return true;
 
         List<Macros.Macro> macros = macros();
         for (int i = 0; i < macros.size(); i++) {
@@ -110,7 +141,7 @@ public class MacroScreen extends DuScreen {
                 return true;
             }
         }
-        return super.mouseClicked(click, secondary);
+        return false;
     }
 
 }

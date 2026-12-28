@@ -69,6 +69,24 @@ The command also cancels a recording that's still waiting for its target GUI.
 
 Once you've recorded a macro, you can run it in two ways, by running /du macro run (name) or by assigning the macro to a keybind and press the assigned key.
 
+Open a macro in **Macros** to edit its script. Use **Check** to validate the
+draft without running it. **Run Draft** plays chat and wait actions without
+saving. Click a diagnostic to jump to its line, or click an action in **Tips**
+to insert an example. Recording and playback defaults are under **Macros → Defaults**.
+
+### Macro timing
+
+- `wait 20` waits 20 game ticks. At 20 ticks per second, that's about one second.
+- `waitms 250` converts milliseconds to game ticks, rounding up to a minimum of one tick.
+- `@250 chat "Hello"` sets the delay before that line to 250 ms in place of the
+  default playback delay. On a `wait` or `waitms` line, the longer of the two
+  delays is used; they're not added together.
+- Pausing playback freezes its timers. Stepping lets the current action finish,
+  then pauses again. An explicit GUI or teleport wait that times out stops
+  playback and reports its location. Leaving the world also stops playback.
+- The macro HUD shows progress while running. Use **Stop** in the Macro Manager
+  or `/du macro stop` to end playback early.
+
 <img width="600" height="350" alt="runmacro" src="assets/runmacrogui.gif" />
 
 ## What is a proxy?

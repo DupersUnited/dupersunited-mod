@@ -98,8 +98,7 @@ public class MainClient implements ModInitializer {
             new AutoReconnectModule(),
             new RpBypassModule(),
             new BrandSpoofModule(),
-            new AutoLoginModule(),
-            new MacroSettingsModule()
+            new AutoLoginModule()
         );
 
         registry.registerCommands(
@@ -135,7 +134,8 @@ public class MainClient implements ModInitializer {
             new RestoreGuiKeybind(),
             new RevertGhostBlockKeybind(),
             new SaveGuiKeybind(),
-            new RestoreDialogKeybind()
+            new RestoreDialogKeybind(),
+            Macros.RECORD_KEYBIND
         );
 
         // addon initialization
