@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.NonNull;
 import org.spongepowered.asm.mixin.Shadow;
 import wtf.dupers.dupersunited.MainClient;
+import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.commands.subcommands.DupeCommand;
 import wtf.dupers.dupersunited.compat.MeteorCompat;
 import wtf.dupers.dupersunited.features.ServerAlertConfig;
@@ -161,6 +162,7 @@ public abstract class MultiplayerScreenMixin extends Screen {
         dupersunited$updateButtonPositions();
 
         super.extractRenderState(graphics, mouseX, mouseY, delta);
+
 
         if (this.width < 600) return;
 
