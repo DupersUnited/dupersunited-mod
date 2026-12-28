@@ -28,7 +28,7 @@ public class ClientPlayNetworkHandlerMixin {
 
     @Inject(method = "handleSetTime", at = @At("TAIL"))
     private void dupersunited$onWorldTimeUpdate(ClientboundSetTimePacket packet, CallbackInfo ci) {
-        TPSDisplay.onWorldTimeUpdate();
+        TPSDisplay.onWorldTimeUpdate((ClientPacketListener) (Object) this);
     }
 
     @Inject(method = "handleCommandSuggestions", at = @At("TAIL"))
