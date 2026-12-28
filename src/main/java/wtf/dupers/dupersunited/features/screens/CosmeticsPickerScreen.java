@@ -1,18 +1,29 @@
 package wtf.dupers.dupersunited.features.screens;
 
+import net.minecraft.core.ClientAsset;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.entity.ClientMannequin;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.PlayerModelType;
+import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import wtf.dupers.dupersunited.api.module.settings.IntSetting;
+import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.features.ConfigManager;
+import wtf.dupers.dupersunited.features.account.SessionAPI;
 import wtf.dupers.dupersunited.features.cosmetics.CosmeticCatalog;
+import wtf.dupers.dupersunited.features.cosmetics.CapeManager;
 import wtf.dupers.dupersunited.features.cosmetics.CosmeticsFeatureRenderer;
 import wtf.dupers.dupersunited.modules.render.CosmeticsModule;
 import wtf.dupers.dupersunited.utils.ColorUtil;
@@ -23,6 +34,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
@@ -59,10 +71,22 @@ public class CosmeticsPickerScreen extends Screen {
     private float previewZoom = 1.0f;
     private float previewPanX;
     private float previewPanY;
+    private Boolean previewHasPlayer;
+    private UUID accountSkinProfile;
+    private PlayerSkin accountPreviewSkin = ClientMannequin.DEFAULT_SKIN;
+    private String accountSkinUrl;
+    private boolean accountSkinSlim;
+    private boolean accountSkinTextureReadyLogged;
 
     public CosmeticsPickerScreen(CosmeticsModule module) {
         super(Component.literal("Cosmetics"));
         this.module = module;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        CosmeticsFeatureRenderer.setPreviewActive(true);
     }
 
     @Override
@@ -146,10 +170,99 @@ public class CosmeticsPickerScreen extends Screen {
                 previewBottom, 0xFF111522);
         context.enableScissor(layout.sideX(), layout.previewY(),
                 layout.sideX() + SIDE_WIDTH, previewBottom);
-        if (mc != null && mc.player != null) {
+        boolean hasPlayer = mc != null && mc.player != null;
+        if (previewHasPlayer == null || previewHasPlayer != hasPlayer) {
+//            MainClient.LOGGER.debug("cosmetic preview player {}",
+//                    hasPlayer ? "available" : "unavailable FUCKKK");
+            previewHasPlayer = hasPlayer;
+        }
+        if (hasPlayer) {
             drawPlayerPreview(context, layout);
+        } else {
+            drawAccountPreview(context, layout);
         }
         context.disableScissor();
+    }
+
+    private void drawAccountPreview(GuiGraphicsExtractor graphics, Layout layout) {
+        var user = mc.getUser();
+        UUID profileId = user.getProfileId();
+        if (!profileId.equals(accountSkinProfile)) {
+            accountSkinProfile = profileId;
+            accountPreviewSkin = ClientMannequin.DEFAULT_SKIN;
+            accountSkinUrl = null;
+            accountSkinTextureReadyLogged = false;
+            //MainClient.LOGGER.debug("ok we now load cosmetics preview skin");
+            Thread.ofVirtual().start(() -> {
+                String[] skin = SessionAPI.getSkinByUuid(profileId.toString());
+                mc.execute(() -> {
+                    if (!profileId.equals(accountSkinProfile)) return;
+                    if (skin == null || skin.length < 2) {
+                        //MainClient.LOGGER.debug("fail to load active account skin for cosmetics preview we fall back ??");
+                        return;
+                    }
+                    accountSkinUrl = skin[0];
+                    accountSkinSlim = "slim".equalsIgnoreCase(skin[1]);
+                    //MainClient.LOGGER.debug("loaded active account skin details for cosmetics preview");
+                });
+            });
+        }
+
+        if (accountSkinUrl != null) {
+            Identifier texture = CapeManager.getTextureOrLoad(accountSkinUrl);
+            if (texture != null) {
+                accountPreviewSkin = new PlayerSkin(
+                        new ClientAsset.DownloadedTexture(texture, accountSkinUrl),
+                        null,
+                        null,
+                        accountSkinSlim ? PlayerModelType.SLIM : PlayerModelType.WIDE,
+                        false
+                );
+                if (!accountSkinTextureReadyLogged) {
+                    //MainClient.LOGGER.debug("active account skin texture is ready for cosmetics preview");
+                    accountSkinTextureReadyLogged = true;
+                }
+            }
+        }
+
+        AvatarRenderState state = new AvatarRenderState();
+        state.entityType = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("mannequin"));
+        state.skin = accountPreviewSkin;
+        state.id = profileId.hashCode();
+        state.boundingBoxWidth = 0.6f;
+        state.boundingBoxHeight = 1.8f;
+        state.eyeHeight = 1.62f;
+        state.ageInTicks = 0;
+        state.scale = 1.0f;
+        state.pose = Pose.STANDING;
+        state.bodyRot = 180.0f + previewYaw;
+        state.yRot = previewYaw;
+        state.xRot = previewPitch;
+        state.showHat = true;
+        state.showJacket = true;
+        state.showLeftPants = true;
+        state.showRightPants = true;
+        state.showLeftSleeve = true;
+        state.showRightSleeve = true;
+        state.showCape = true;
+        state.shadowPieces.clear();
+        state.outlineColor = 0;
+        state.lightCoords = 15728880;
+
+        float size = 42.0f * previewZoom;
+        Vector3f offset = new Vector3f(
+                previewPanX / size, state.boundingBoxHeight / 2 + previewPanY / size, 0);
+        graphics.entity(
+                state,
+                size,
+                offset,
+                new Quaternionf().rotateZ((float) Math.PI),
+                new Quaternionf(),
+                layout.sideX(),
+                layout.previewY(),
+                layout.sideX() + SIDE_WIDTH,
+                layout.previewY() + layout.previewHeight()
+        );
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -173,7 +286,7 @@ public class CosmeticsPickerScreen extends Screen {
         float size = 42.0f * previewZoom;
         Vector3f offset = new Vector3f(
                 previewPanX / size, state.boundingBoxHeight / 2 + previewPanY / size, 0);
-        CosmeticsFeatureRenderer.preview(() -> graphics.entity(
+        graphics.entity(
                 state,
                 size,
                 offset,
@@ -183,7 +296,7 @@ public class CosmeticsPickerScreen extends Screen {
                 layout.previewY(),
                 layout.sideX() + SIDE_WIDTH,
                 layout.previewY() + layout.previewHeight()
-        ));
+        );
     }
 
     private void renderControls(GuiGraphicsExtractor context, Layout layout, int mouseX, int mouseY) {
@@ -416,6 +529,7 @@ public class CosmeticsPickerScreen extends Screen {
 
     @Override
     public void onClose() {
+        CosmeticsFeatureRenderer.setPreviewActive(false);
         ConfigManager.save();
         super.onClose();
     }

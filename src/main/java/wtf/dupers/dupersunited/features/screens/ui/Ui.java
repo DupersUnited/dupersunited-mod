@@ -5,7 +5,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import wtf.dupers.dupersunited.features.proxies.ProxyScreen;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
-import wtf.dupers.dupersunited.features.screens.mainmenu.CapeScreen;
+import wtf.dupers.dupersunited.features.screens.hud.HudEditorScreen;
+import wtf.dupers.dupersunited.features.screens.macroscreen.ChatMacroScreen;
 import wtf.dupers.dupersunited.features.screens.mainmenu.KeybindScreen;
 import wtf.dupers.dupersunited.features.screens.mainmenu.SettingsScreen;
 import wtf.dupers.dupersunited.features.account.AccountsScreen;
@@ -52,16 +53,21 @@ public final class Ui {
     public static final int TAB_GAP = 4;
 
     public static String[] tabNames() {
-        if (mc.player == null) return new String[]{"Modules", "Capes", "Accounts", "Proxies", "Keybinds", "Settings"};
-        return new String[]{"Modules", "Capes", "Proxies", "Keybinds", "Settings"};
+        if (mc.player == null) return new String[]{"Modules", "Accounts", "Proxies", "Keybinds", "Macros", "HUD", "Settings"};
+        return new String[]{"Modules", "Proxies", "Keybinds", "Macros", "HUD", "Settings"};
+    }
+
+    private static int tabWidth(int screenWidth, int count) {
+        return Math.min(TAB_W, (screenWidth - (count - 1) * TAB_GAP) / count);
     }
 
     public static int tabHit(int screenWidth, int mx, int my) {
         String[] tabs = tabNames();
-        int x = (screenWidth - tabs.length * TAB_W - (tabs.length - 1) * TAB_GAP) / 2;
+        int tabWidth = tabWidth(screenWidth, tabs.length);
+        int x = (screenWidth - tabs.length * tabWidth - (tabs.length - 1) * TAB_GAP) / 2;
         for (int i = 0; i < tabs.length; i++) {
-            if (mx >= x && mx < x + TAB_W && my >= TAB_Y && my < TAB_Y + TAB_H) return i;
-            x += TAB_W + TAB_GAP;
+            if (mx >= x && mx < x + tabWidth && my >= TAB_Y && my < TAB_Y + TAB_H) return i;
+            x += tabWidth + TAB_GAP;
         }
         return -1;
     }
@@ -72,10 +78,11 @@ public final class Ui {
                 if (parent instanceof ClickGui cg) mc.gui.setScreen(cg);
                 else mc.gui.setScreen(new ClickGui(parent));
             }
-            case "Capes" -> mc.gui.setScreen(new CapeScreen(parent));
             case "Accounts" -> mc.gui.setScreen(new AccountsScreen(parent));
             case "Proxies" -> mc.gui.setScreen(new ProxyScreen(parent));
             case "Keybinds" -> mc.gui.setScreen(new KeybindScreen(parent));
+            case "Macros" -> mc.gui.setScreen(new ChatMacroScreen(parent));
+            case "HUD" -> mc.gui.setScreen(new HudEditorScreen(parent));
             case "Settings" -> mc.gui.setScreen(new SettingsScreen(parent));
             default -> { }
         }
@@ -83,15 +90,17 @@ public final class Ui {
 
     public static void drawTabs(GuiGraphicsExtractor g, Font font, int screenWidth, int mx, int my, String active) {
         String[] tabs = tabNames();
-        int x = (screenWidth - tabs.length * TAB_W - (tabs.length - 1) * TAB_GAP) / 2;
+        int tabWidth = tabWidth(screenWidth, tabs.length);
+        int x = (screenWidth - tabs.length * tabWidth - (tabs.length - 1) * TAB_GAP) / 2;
         for (String tab : tabs) {
             boolean isActive = tab.equals(active);
-            boolean hov = mx >= x && mx < x + TAB_W && my >= TAB_Y && my < TAB_Y + TAB_H;
-            g.fill(x, TAB_Y, x + TAB_W, TAB_Y + TAB_H, isActive ? Theme.header : hov ? Theme.hover : Theme.surface);
-            g.fill(x, TAB_Y + TAB_H - 1, x + TAB_W, TAB_Y + TAB_H, isActive ? Theme.accent : Theme.border);
-            int tw = font.width(tab);
-            g.text(font, tab, x + (TAB_W - tw) / 2, TAB_Y + (TAB_H - 7) / 2, isActive ? Theme.accent : Theme.muted, false);
-            x += TAB_W + TAB_GAP;
+            boolean hov = mx >= x && mx < x + tabWidth && my >= TAB_Y && my < TAB_Y + TAB_H;
+            g.fill(x, TAB_Y, x + tabWidth, TAB_Y + TAB_H, isActive ? Theme.header : hov ? Theme.hover : Theme.surface);
+            g.fill(x, TAB_Y + TAB_H - 1, x + tabWidth, TAB_Y + TAB_H, isActive ? Theme.accent : Theme.border);
+            String label = font.plainSubstrByWidth(tab, tabWidth);
+            int tw = font.width(label);
+            g.text(font, label, x + (tabWidth - tw) / 2, TAB_Y + (TAB_H - 7) / 2, isActive ? Theme.accent : Theme.muted, false);
+            x += tabWidth + TAB_GAP;
         }
     }
 

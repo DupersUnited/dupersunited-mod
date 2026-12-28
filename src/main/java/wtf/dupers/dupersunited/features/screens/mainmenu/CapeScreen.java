@@ -9,7 +9,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.NonNull;
 import wtf.dupers.dupersunited.features.cosmetics.CapeManager;
-import wtf.dupers.dupersunited.features.account.AccountsScreen;
 import wtf.dupers.dupersunited.features.account.SessionManager;
 import wtf.dupers.dupersunited.features.auth.AuthManager;
 import wtf.dupers.dupersunited.features.auth.AuthManager.MinecraftAccount;
@@ -34,6 +33,7 @@ public class CapeScreen extends DuScreen {
     private final List<Button> capeButtons = new ArrayList<>();
 
     private Button actionButton;
+    private Button backButton;
     private int scrollOffset;
     private Set<String> lastCapes = Set.of();
     private String lastSelectedCape;
@@ -42,7 +42,7 @@ public class CapeScreen extends DuScreen {
     private Boolean lastSessionValid;
 
     public CapeScreen(Screen parent) {
-        super(Component.literal("Capes"), parent, "Capes");
+        super(Component.literal("Capes"), parent, null);
     }
 
     @Override
@@ -50,12 +50,11 @@ public class CapeScreen extends DuScreen {
         AuthManager.init();
         AuthManager.retry();
 
+        backButton = Button.builder(Component.literal("Accounts"), _ -> onClose())
+            .bounds(10, 28, 62, 18)
+            .build();
         actionButton = Button.builder(Component.literal("Refresh"), _ -> {
-                if (SessionManager.isSessionValid == null) return;
-                if (!SessionManager.isSessionValid) {
-                    this.minecraft.gui.setScreen(new AccountsScreen(this));
-                    return;
-                }
+                if (!Boolean.TRUE.equals(SessionManager.isSessionValid)) return;
                 if (AuthManager.canUseCapes()) {
                     AuthManager.requestCapeList();
                 } else {
@@ -64,8 +63,6 @@ public class CapeScreen extends DuScreen {
             })
             .bounds(this.width - 72, 28, 62, 18)
             .build();
-        this.addRenderableWidget(actionButton);
-
         rebuildList();
         refreshAction();
     }
@@ -94,8 +91,8 @@ public class CapeScreen extends DuScreen {
             actionButton.active = false;
             actionButton.setMessage(Component.literal("..."));
         } else if (!SessionManager.isSessionValid) {
-            actionButton.active = true;
-            actionButton.setMessage(Component.literal("Accounts"));
+            actionButton.active = false;
+            actionButton.setMessage(Component.literal("Verify"));
         } else {
             actionButton.active = true;
             actionButton.setMessage(Component.literal(AuthManager.canUseCapes() ? "Refresh" : "Verify"));
@@ -153,6 +150,7 @@ public class CapeScreen extends DuScreen {
         lastSessionName = SessionManager.getUsername();
 
         this.clearWidgets();
+        this.addRenderableWidget(backButton);
         this.addRenderableWidget(actionButton);
 
         List<String> options = capeOptions();
@@ -200,7 +198,7 @@ public class CapeScreen extends DuScreen {
 
         graphics.centeredText(
             this.font,
-            Component.literal("Cape Manager").withStyle(ChatFormatting.BOLD),
+            Component.literal("Capes for " + SessionManager.getUsername()).withStyle(ChatFormatting.BOLD),
             this.width / 2,
             30,
             secondary

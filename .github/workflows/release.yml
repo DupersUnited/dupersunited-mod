@@ -16,11 +16,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Tag matches mod version
+      - name: Set release version from tag
         run: |
           tag="${GITHUB_REF_NAME#v}"
           version="$(grep '^version=' gradle.properties | cut -d= -f2)"
-          [ "$tag" = "$version" ] || { echo "tag $tag != version $version from gradle.properties"; exit 1; }
+          numeric_version='^([0-9]+\.[0-9]+\.[0-9]+)'
+          if [[ $tag =~ $numeric_version ]]; then
+            tag_version="${BASH_REMATCH[1]}"
+            if [[ $version =~ $numeric_version && ${BASH_REMATCH[1]} = "$tag_version" ]]; then
+              printf 'RELEASE_VERSION=%s\n' "$tag" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          fi
+          echo "tag $tag does not match numeric version $version from gradle.properties"
+          exit 1
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.2.0
@@ -35,10 +44,10 @@ jobs:
           check-latest: true
 
       - name: Build release with Gradle
-        run: ./gradlew build -Prelease=true
+        run: ./gradlew build -Prelease=true -Pversion="$RELEASE_VERSION"
 
       - name: Publish to Maven (releases)
-        run: ./gradlew publish -Prelease=true
+        run: ./gradlew publish -Prelease=true -Pversion="$RELEASE_VERSION"
         env:
           MAVEN_USERNAME: ${{ secrets.MAVEN_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
@@ -47,3 +56,23 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" build/libs/*.jar --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Bump version for next release
+        run: |
+          git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin main
+          git checkout -B main origin/main
+
+          current="$(grep '^version=' gradle.properties | cut -d= -f2)"
+          major="${current%%.*}"
+          rest="${current#*.}"
+          minor="${rest%%.*}"
+          patch="${rest#*.}"
+          patch="${patch%%[!0-9]*}"
+          next="$major.$minor.$((10#$patch + 1))"
+
+          sed -i "s/^version=.*/version=$next/" gradle.properties
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: bump version [skip ci]"
+          git push origin main

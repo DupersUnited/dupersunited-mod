@@ -9,6 +9,7 @@ import wtf.dupers.dupersunited.api.module.settings.BooleanSetting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
+import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
 import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
@@ -46,7 +47,8 @@ public class PacketDelayModule extends Module {
         // interaction
         addPacket("PlayerAction", ServerboundPlayerActionPacket.class);
         addPacket("InteractBlock", ServerboundUseItemOnPacket.class);
-        addPacket("InteractEntity", ServerboundInteractPacket.class);
+        addPacket("InteractEntity", ServerboundAttackPacket.class);
+        addPacket("EntityInteract", ServerboundInteractPacket.class);
         addPacket("InteractItem", ServerboundUseItemPacket.class);
         addPacket("HandSwing", ServerboundSwingPacket.class);
         addPacket("ClientCommand", ServerboundClientCommandPacket.class);
@@ -60,6 +62,7 @@ public class PacketDelayModule extends Module {
         addPacket("CraftRequest", ServerboundPlaceRecipePacket.class);
         addPacket("RecipeBookData", ServerboundRecipeBookChangeSettingsPacket.class);
         addPacket("RecipeCategory", ServerboundRecipeBookSeenRecipePacket.class);
+        addPacket("DialogAction", ServerboundCustomClickActionPacket.class);
 
         // chat, command & data stuff
         addPacket("ChatMessage", ServerboundChatPacket.class);
