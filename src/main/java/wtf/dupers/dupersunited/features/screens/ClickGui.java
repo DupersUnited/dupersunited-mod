@@ -272,8 +272,7 @@ public class ClickGui extends DuScreen {
 
         // all settings row height are here, don't use other values
         boolean stringTwoLines(Setting<?> s) {
-            int sw = PW - PAD * 2 - 2;
-            return s instanceof StringSetting && font.width(s.getName() + ": ") + 30 > sw;
+            return s instanceof StringSetting && (s.getName().equals("Join Message") || s.getName().equals("Leave Message"));
         }
 
         int rowHeight(Setting<?> s) {
@@ -402,7 +401,7 @@ public class ClickGui extends DuScreen {
                                 boolean focused = isFocused(this, mod.getIdentifier(), s.getName());
                                 String lbl = s.getName() + ": ";
                                 String val = ss2.getValue();
-                                String renderedVal = val.replace('&', '§');
+                                String renderedVal = val;
                                 int clipRight = sx + sw;
                                 boolean twoLines = stringTwoLines(s);
                                 int fieldX = twoLines ? sx : sx + font.width(lbl);

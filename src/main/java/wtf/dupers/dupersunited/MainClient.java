@@ -92,6 +92,7 @@ public class MainClient implements ModInitializer {
             new NoFallModule(),
             new SpamModule(),
             new ServerAlertsModule(),
+            new JoinLeaveNotifierModule(),
             new AutoReconnectModule(),
             new RpBypassModule(),
             new BrandSpoofModule(),
