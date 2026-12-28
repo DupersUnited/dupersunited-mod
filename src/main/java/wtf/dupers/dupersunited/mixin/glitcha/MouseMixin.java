@@ -4,6 +4,7 @@ import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.modules.render.FreeLookModule;
 import wtf.dupers.dupersunited.modules.render.FreecamModule;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,8 +29,9 @@ public class MouseMixin {
         FreeLookModule freeLook = MainClient.MODULE_MANAGER.getModule(FreeLookModule.class);
         if (freeLook == null || !freeLook.isPlayerMode()) return;
 
-        freeLook.cameraYaw += (float) (accumulatedDX * freeLook.sensitivity.getValue() * 0.15);
-        freeLook.smoothYaw = freeLook.cameraYaw;
+        double sensitivity = freeLook.sensitivity.getValue() * 0.15;
+        freeLook.cameraYaw += (float) (accumulatedDX * sensitivity);
+        freeLook.cameraPitch = Mth.clamp(freeLook.cameraPitch + (float) (accumulatedDY * sensitivity), -90f, 90f);
         ci.cancel();
     }
 }

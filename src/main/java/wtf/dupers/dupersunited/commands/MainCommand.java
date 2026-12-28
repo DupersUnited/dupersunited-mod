@@ -22,6 +22,10 @@ import wtf.dupers.dupersunited.features.screens.ServerInfoScreen;
 import wtf.dupers.dupersunited.features.screens.TPSDisplay;
 import wtf.dupers.dupersunited.mixin.accessor.ClientPlayNetworkHandlerAccessor;
 import wtf.dupers.dupersunited.utils.ServerUtils;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.minecraft.network.chat.Component;
+import wtf.dupers.dupersunited.mixin.accessor.ChatComponentAccessor;
+import wtf.dupers.dupersunited.modules.render.PanicModule;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -44,6 +48,8 @@ import static wtf.dupers.dupersunited.MainClient.mc;
 public final class MainCommand {
     private static final Pattern BRAND_VERSION = Pattern.compile(
             "(?<![\\w.])(?:1|[2-9][0-9])\\.[0-9]+(?:\\.[0-9]+)?(?:-(?:pre|rc)[0-9]+)?(?![\\w.])");
+    // Identify our messages by object identity, even when they have no visible prefix.
+    private static final Component CHAT_MARKER = Component.empty();
     private static final Component FEEDBACK_PREFIX = Component.empty()
             .append(Component.literal("DupersUnited ").withStyle(ChatFormatting.BOLD, ChatFormatting.AQUA))
             .append(Component.literal("» ").withStyle(ChatFormatting.DARK_GRAY));
@@ -62,13 +68,21 @@ public final class MainCommand {
     }
 
     public static void sendMessage(Component message, boolean prefix) {
-        if (mc.player != null) {
-            if (prefix) {
-                mc.gui.hud.getChat().addClientSystemMessage(Component.empty().append(FEEDBACK_PREFIX).append(message));
-            } else {
-                mc.gui.hud.getChat().addClientSystemMessage(message);
-            }
-        }
+        if (mc.player == null) return;
+        addChatMessage(prefix ? Component.empty().append(FEEDBACK_PREFIX).append(message) : message);
+    }
+
+    public static void addChatMessage(Component message) {
+        if (PanicModule.isActive()) return;
+        mc.gui.hud.getChat().addClientSystemMessage(Component.empty().append(CHAT_MARKER).append(message));
+    }
+
+    public static void clearMessages() {
+        var chat = mc.gui.hud.getChat();
+        if (((ChatComponentAccessor) chat).getAllMessages().removeIf(message -> {
+            var siblings = message.content().getSiblings();
+            return !siblings.isEmpty() && siblings.getFirst() == CHAT_MARKER;
+        })) chat.rescaleChat();
     }
 
     public static void register(Map<String, Command> commands) {

@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import com.mojang.authlib.exceptions.AuthenticationException;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.User;
+import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.features.cosmetics.CapeManager;
 import wtf.dupers.dupersunited.features.ModSettings;
 import wtf.dupers.dupersunited.features.ServerInviteManager;
@@ -396,7 +397,7 @@ public final class AuthManager {
         if (message == null) return;
 
         mc.execute(() -> {
-            mc.gui.hud.getChat().addClientSystemMessage(
+            MainCommand.addChatMessage(
                 Component.empty()
                     .append(Component.literal("\n\n"))
                     .append(Component.literal("DU Broadcast:").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
