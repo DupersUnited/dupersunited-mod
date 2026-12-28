@@ -14,12 +14,12 @@ public final class CosmeticRenderer {
     private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("minecraft", "textures/block/white_concrete.png");
     private static final Map<String, GlbCosmeticModel> MODELS = new HashMap<>();
     private static final int[][] FACES = {
-            {0, 1, 2, 3},
-            {5, 4, 7, 6},
-            {4, 0, 3, 7},
-            {1, 5, 6, 2},
-            {3, 2, 6, 7},
-            {4, 5, 1, 0}
+            {0, 3, 2, 1},
+            {5, 6, 7, 4},
+            {4, 7, 3, 0},
+            {1, 2, 6, 5},
+            {3, 7, 6, 2},
+            {4, 0, 1, 5}
     };
     private static final float[][] NORMALS = {
             {0, 0, -1},
