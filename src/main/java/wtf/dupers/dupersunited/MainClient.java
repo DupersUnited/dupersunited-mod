@@ -76,6 +76,7 @@ public class MainClient implements ModInitializer {
             new FreecamModule(),
             new WarnUnsafeModule(),
             new HudModule(),
+            new PanicModule(),
             new BookBotModule(),
             new PropagandaModule(),
             new PacketDelayModule(),
