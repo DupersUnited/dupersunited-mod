@@ -1,10 +1,13 @@
 package wtf.dupers.dupersunited.modules.render;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import wtf.dupers.dupersunited.api.module.Category;
 import wtf.dupers.dupersunited.api.module.Module;
 import wtf.dupers.dupersunited.api.module.settings.BindSetting;
 import wtf.dupers.dupersunited.api.module.settings.FloatSetting;
+import wtf.dupers.dupersunited.mixin.accessor.KeyBindingAccessor;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
@@ -62,12 +65,12 @@ public class FreecamModule extends Module {
         if (mc.options.getCameraType() != CameraType.THIRD_PERSON_BACK)
             mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
 
-        forward  = isKeyDown(mc.options.keyUp.getDefaultKey().getValue());
-        backward = isKeyDown(mc.options.keyDown.getDefaultKey().getValue());
-        left     = isKeyDown(mc.options.keyLeft.getDefaultKey().getValue());
-        right    = isKeyDown(mc.options.keyRight.getDefaultKey().getValue());
-        up       = isKeyDown(mc.options.keyJump.getDefaultKey().getValue());
-        down     = isKeyDown(mc.options.keyShift.getDefaultKey().getValue());
+        forward  = isKeyDown(mc.options.keyUp);
+        backward = isKeyDown(mc.options.keyDown);
+        left     = isKeyDown(mc.options.keyLeft);
+        right    = isKeyDown(mc.options.keyRight);
+        up       = isKeyDown(mc.options.keyJump);
+        down     = isKeyDown(mc.options.keyShift);
 
         Vec3 fwd  = Vec3.directionFromRotation(0, yaw);
         Vec3 side = Vec3.directionFromRotation(0, yaw + 90);
@@ -120,7 +123,15 @@ public class FreecamModule extends Module {
         mc.options.keyShift.setDown(false);
     }
 
-    private boolean isKeyDown(int key) {
-        return GLFW.glfwGetKey(mc.getWindow().handle(), key) == GLFW.GLFW_PRESS;
+    private boolean isKeyDown(KeyMapping binding) {
+        InputConstants.Key key = ((KeyBindingAccessor) binding).dupersunited$getBoundKey();
+        long window = mc.getWindow().handle();
+        return switch (key.getType()) {
+            case KEYSYM -> key.getValue() != GLFW.GLFW_KEY_UNKNOWN
+                    && GLFW.glfwGetKey(window, key.getValue()) == GLFW.GLFW_PRESS;
+            case MOUSE -> GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
+            // shortcut: GLFW cannot poll raw scancodes; track key events if these binds need support.
+            case SCANCODE -> false;
+        };
     }
 }

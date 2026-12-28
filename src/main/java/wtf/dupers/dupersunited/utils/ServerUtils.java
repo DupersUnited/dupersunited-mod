@@ -1,6 +1,7 @@
 package wtf.dupers.dupersunited.utils;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.Connection;
 //import net.minecraft.client.MinecraftClient;
 //import net.minecraft.scoreboard.Scoreboard;
 //import net.minecraft.scoreboard.ScoreboardObjective;
@@ -10,9 +11,36 @@ import net.minecraft.client.Minecraft;
 
 //import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 
 public class ServerUtils {
+    /*
+   There's for sure a better place to put all of this (I was considering putting this in SharedVariables instead of ServerUtils originally though)
+   just lmk
+     */
+    // Proxies can switch backends without opening a new connection.
+    private static final Map<Connection, BackendInfo> BACKENDS = new WeakHashMap<>();
+
+    public record BackendInfo(String version, String brand) {}
+
+    public static synchronized BackendInfo backendInfo(Connection connection) {
+        return BACKENDS.getOrDefault(connection, new BackendInfo(null, null));
+    }
+
+    public static synchronized void resetBackendInfo(Connection connection) {
+        BACKENDS.remove(connection);
+    }
+
+    public static synchronized void setBackendVersion(Connection connection, String version) {
+        BACKENDS.put(connection, new BackendInfo(version, backendInfo(connection).brand()));
+    }
+
+    public static synchronized void setBackendBrand(Connection connection, String brand) {
+        BACKENDS.put(connection, new BackendInfo(backendInfo(connection).version(), brand));
+    }
+
     /*public static List<String> getScoreboardLines() {
         MinecraftClient mc = MinecraftClient.getInstance();
 
@@ -49,4 +77,5 @@ public class ServerUtils {
 
         return serverInfo.ip.toLowerCase(Locale.ROOT).contains("donutsmp.net");
     }
+
 }

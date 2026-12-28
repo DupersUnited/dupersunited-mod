@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
 import wtf.dupers.dupersunited.features.account.SessionManager;
 import wtf.dupers.dupersunited.modules.ModuleManager;
 import wtf.dupers.dupersunited.modules.exploit.AnySignModule;
+import wtf.dupers.dupersunited.modules.exploit.AutoSignModule;
 import wtf.dupers.dupersunited.modules.exploit.BookBotModule;
 
 import java.util.Collection;
@@ -68,6 +69,7 @@ public class MainClient implements ModInitializer {
             new WatermarkModule(),
             new HidePlayersModule(),
             new AnySignModule(),
+            new AutoSignModule(),
             new NickModule(),
             new GuiUtilsModule(),
             new TpsCounterModule(),
@@ -75,6 +77,7 @@ public class MainClient implements ModInitializer {
             new FreecamModule(),
             new WarnUnsafeModule(),
             new HudModule(),
+            new PanicModule(),
             new BookBotModule(),
             new PropagandaModule(),
             new PacketDelayModule(),
@@ -91,6 +94,7 @@ public class MainClient implements ModInitializer {
             new NoFallModule(),
             new SpamModule(),
             new ServerAlertsModule(),
+            new JoinLeaveNotifierModule(),
             new AutoReconnectModule(),
             new RpBypassModule(),
             new BrandSpoofModule(),

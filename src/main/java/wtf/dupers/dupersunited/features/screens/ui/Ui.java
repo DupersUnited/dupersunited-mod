@@ -10,8 +10,8 @@ import org.lwjgl.glfw.GLFW;
 import wtf.dupers.dupersunited.features.proxies.ProxyScreen;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
 import wtf.dupers.dupersunited.features.screens.hud.HudEditorScreen;
-import wtf.dupers.dupersunited.features.screens.macroscreen.MacroScreen;
 import wtf.dupers.dupersunited.features.screens.mainmenu.KeybindScreen;
+import wtf.dupers.dupersunited.features.screens.macroscreen.MacroScreen;
 import wtf.dupers.dupersunited.features.screens.mainmenu.SettingsScreen;
 import wtf.dupers.dupersunited.features.account.AccountsScreen;
 

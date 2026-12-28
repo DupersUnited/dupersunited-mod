@@ -4,6 +4,7 @@
   "package": "wtf.dupers.dupersunited.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "accessor.ChatComponentAccessor",
     "accessor.ClientPlayNetworkHandlerAccessor",
     "accessor.EditBoxWidgetAccessor",
     "accessor.HandledScreenAccessor",
@@ -33,6 +34,7 @@
     "network.ClientPlayNetworkHandlerMixin",
     "network.ProxyChannelMixin",
     "network.ResourcePackBypassMixin",
+    "network.ConfigurationNetworkHandlerMixin",
     "render.AbstractBlockStateMixin",
     "render.CameraMixin",
     "render.EntityRendererMixin",

@@ -52,7 +52,7 @@
     ],
     "accessWidener": "dupersunited.accesswidener",
     "depends": {
-        "fabricloader": ">=0.17.3",
+        "fabricloader": ">=0.19.3",
         "fabric-api": "*",
         "minecraft": "${minecraft_version}"
     }

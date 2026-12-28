@@ -10,6 +10,9 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(ClientPacketListener.class)
 public interface ClientPlayNetworkHandlerAccessor {
 
+    @Accessor("serverChunkRadius")
+    int dupersunited$getServerChunkRadius();
+
     @Accessor("registryAccess")
     RegistryAccess.Frozen dupersunited$getCombinedDynamicRegistries();
 

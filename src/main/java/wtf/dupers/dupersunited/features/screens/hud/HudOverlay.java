@@ -11,6 +11,7 @@ import wtf.dupers.dupersunited.features.macros.MacroManager;
 import wtf.dupers.dupersunited.modules.glitcha.MacroSettingsModule;
 import wtf.dupers.dupersunited.modules.glitcha.TpsCounterModule;
 import wtf.dupers.dupersunited.modules.render.HudModule;
+import wtf.dupers.dupersunited.modules.render.PanicModule;
 import wtf.dupers.dupersunited.modules.render.WatermarkModule;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -37,7 +38,7 @@ public final class HudOverlay {
 
     public static void init() {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("dupersunited", "overlay"), (graphics, deltaTracker) -> {
-            if (mc.player == null || mc.gui.hud.isHidden()) return;
+            if (mc.player == null || mc.gui.hud.isHidden() || PanicModule.isActive()) return;
             ServerInviteManager.render(graphics);
 
             WatermarkModule watermarkMod = MainClient.MODULE_MANAGER.getModule(WatermarkModule.class);
