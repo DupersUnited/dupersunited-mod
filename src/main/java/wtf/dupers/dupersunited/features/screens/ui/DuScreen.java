@@ -5,6 +5,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.NonNull;
+import wtf.dupers.dupersunited.features.screens.ClickGui;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
@@ -35,7 +36,9 @@ public abstract class DuScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (mc != null) mc.gui.setScreen(parent);
+        if (mc == null) return;
+        if (tab != null && parent instanceof ClickGui) parent.onClose();
+        else mc.gui.setScreen(parent);
     }
 
     @Override

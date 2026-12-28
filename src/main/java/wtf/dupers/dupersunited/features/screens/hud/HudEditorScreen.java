@@ -11,7 +11,6 @@ import wtf.dupers.dupersunited.features.glitchutils.SaveGuiManager;
 import wtf.dupers.dupersunited.features.macrogui.MacroManager;
 import wtf.dupers.dupersunited.features.screens.TPSDisplay;
 import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
-import wtf.dupers.dupersunited.features.screens.ui.Ui;
 import wtf.dupers.dupersunited.modules.glitcha.TpsCounterModule;
 import wtf.dupers.dupersunited.modules.render.HudModule;
 import wtf.dupers.dupersunited.modules.render.WatermarkModule;
@@ -38,7 +37,7 @@ public class HudEditorScreen extends DuScreen {
     private int offX, offY;
 
     public HudEditorScreen(Screen parent) {
-        super(Component.literal("HUD Editor"), parent, "HUD");
+        super(Component.literal("HUD Editor"), parent, null);
     }
 
     private int snap(int value) {
@@ -91,7 +90,6 @@ public class HudEditorScreen extends DuScreen {
                 .append(Component.literal(" to close").withStyle(ChatFormatting.GRAY)),
             width / 2, height - 14, 0xFFFFFFFF);
 
-        Ui.drawTabs(graphics, font, width, mouseX, mouseY, "HUD");
         super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 
