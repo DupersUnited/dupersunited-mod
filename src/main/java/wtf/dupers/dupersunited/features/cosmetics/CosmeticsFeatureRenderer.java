@@ -14,7 +14,7 @@ import static wtf.dupers.dupersunited.MainClient.mc;
 
 public final class CosmeticsFeatureRenderer extends RenderLayer<AvatarRenderState, PlayerModel> {
     private static final float MODEL_SCALE = 0.68f;
-    private static boolean preview;
+    private static boolean previewActive;
 
     public CosmeticsFeatureRenderer(RenderLayerParent<AvatarRenderState, PlayerModel> context) {
         super(context);
@@ -23,19 +23,16 @@ public final class CosmeticsFeatureRenderer extends RenderLayer<AvatarRenderStat
     @Override
     public void submit(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, AvatarRenderState state, float yRot, float xRot) {
         CosmeticsModule module = MainClient.getModule(CosmeticsModule.class);
-        if (module == null || (!module.isEnabled() && !preview) || mc.player == null || state.id != mc.player.getId() || state.isInvisible) return;
+        boolean ownPreview = previewActive && (mc.player == null || state.id == mc.player.getId());
+        if (module == null || (!module.isEnabled() && !ownPreview)
+            || (!ownPreview && (mc.player == null || state.id != mc.player.getId() || state.isInvisible))) return;
 
         renderHead(module, poseStack, submitNodeCollector, lightCoords, state.ageInTicks);
         renderTail(module, poseStack, submitNodeCollector, lightCoords, state.ageInTicks);
     }
 
-    public static void preview(Runnable action) {
-        preview = true;
-        try {
-            action.run();
-        } finally {
-            preview = false;
-        }
+    public static void setPreviewActive(boolean active) {
+        previewActive = active;
     }
 
     private void renderHead(CosmeticsModule module, PoseStack matrices, SubmitNodeCollector queue, int light, float age) {
