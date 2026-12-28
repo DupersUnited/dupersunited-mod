@@ -7,8 +7,10 @@ import wtf.dupers.dupersunited.api.keybind.Keybind;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.features.macrogui.GuiMacro;
 import wtf.dupers.dupersunited.features.macrogui.MacroManager;
+import wtf.dupers.dupersunited.features.glitchutils.packetlogger.PacketLoggerScreen;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
 import wtf.dupers.dupersunited.features.screens.mainmenu.KeybindScreen;
+import wtf.dupers.dupersunited.modules.glitcha.PacketLoggerModule;
 import wtf.dupers.dupersunited.api.module.Module;
 import wtf.dupers.dupersunited.api.module.settings.BindSetting;
 import wtf.dupers.dupersunited.api.module.settings.Setting;
@@ -40,12 +42,14 @@ public final class KeybindManager {
     private static final IntSet heldRegistered = new IntOpenHashSet();
     private static final IntSet heldMacros = new IntOpenHashSet();
     private static final Set<BindSetting> heldBindSettings = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static boolean packetLoggerHeld;
 
     private KeybindManager() {}
 
     // @vinzy-dev please just make this cleaner i really cant be asked to fix it thank you
     public static void onTick() {
         Screen screen = mc.gui.screen();
+        handlePacketLoggerKeybind(screen);
         if (screen != null) {
             if (screen instanceof KeybindScreen) {
                 heldVanilla.clear();
@@ -90,6 +94,7 @@ public final class KeybindManager {
         }
 
         for (Module m : MainClient.MODULE_MANAGER.modules()) {
+            if (m instanceof PacketLoggerModule) continue;
             int glfwKey = m.getKeybind();
             if (glfwKey == GLFW.GLFW_KEY_UNKNOWN) continue;
             int keyState = getInputState(window, glfwKey);
@@ -127,6 +132,34 @@ public final class KeybindManager {
                 }
             }
         }
+    }
+
+    private static void handlePacketLoggerKeybind(Screen screen) {
+        PacketLoggerModule module = MainClient.MODULE_MANAGER.getModule(PacketLoggerModule.class);
+        if (module == null || module.getKeybind() == GLFW.GLFW_KEY_UNKNOWN) {
+            packetLoggerHeld = false;
+            return;
+        }
+
+        int keyState = getInputState(mc.getWindow().handle(), module.getKeybind());
+        if (keyState == GLFW.GLFW_RELEASE) {
+            packetLoggerHeld = false;
+            return;
+        }
+        if (packetLoggerHeld) return;
+        packetLoggerHeld = true;
+
+        if (screen instanceof KeybindScreen || screen instanceof PacketLoggerScreen || isTextFieldFocused(screen)) return;
+        module.openGUI();
+    }
+
+    private static boolean isTextFieldFocused(Screen screen) {
+        if (screen == null) return false;
+        if (screen.getFocused() instanceof EditBox) return true;
+        for (GuiEventListener child : screen.children()) {
+            if (child instanceof EditBox field && field.isFocused()) return true;
+        }
+        return false;
     }
 
     private static int getInputState(long window, int code) {
