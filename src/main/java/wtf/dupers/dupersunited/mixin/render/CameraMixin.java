@@ -1,7 +1,6 @@
 package wtf.dupers.dupersunited.mixin.render;
 
 import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import wtf.dupers.dupersunited.MainClient;
@@ -24,13 +23,9 @@ public abstract class CameraMixin {
     @Shadow
     protected abstract void setPosition(Vec3 position);
 
-    @Shadow
-    public abstract float getCameraEntityPartialTicks(DeltaTracker deltaTracker);
-
-    @Inject(method = "update", at = @At("TAIL"))
-    private void onUpdate(DeltaTracker deltaTracker, CallbackInfo ci) {
-        float tickDelta = getCameraEntityPartialTicks(deltaTracker);
-
+    // Vanilla builds the culling frustum immediately after aligning the camera.
+    @Inject(method = "alignWithEntity", at = @At("TAIL"))
+    private void afterAlignWithEntity(float tickDelta, CallbackInfo ci) {
         FreecamModule freecam = MainClient.MODULE_MANAGER.getModule(FreecamModule.class);
         if (freecam != null && freecam.isEnabled() && entity != null) {
             this.setPosition(new Vec3(freecam.getLerpedX(tickDelta), freecam.getLerpedY(tickDelta), freecam.getLerpedZ(tickDelta)));
