@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.features.ModSettings;
+import wtf.dupers.dupersunited.modules.render.PanicModule;
 import wtf.dupers.dupersunited.api.module.settings.Setting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
@@ -77,15 +78,17 @@ public class Module {
 
     public void setEnabled(boolean state) {
         if (enabled == state) return;
+        if (state && !(this instanceof PanicModule) && MainClient.MOD_ID.equals(namespace) && PanicModule.isActive()) return;
         enabled = state;
         if (enabled) onEnable();
         else onDisable();
     }
 
     public void toggle() {
+        boolean wasEnabled = enabled;
         setEnabled(!enabled);
 
-        if (ModSettings.sendToggleMsg.getValue()) return;
+        if (enabled == wasEnabled || ModSettings.sendToggleMsg.getValue()) return;
 
         Component status = enabled
             ? Component.literal("enabled").withStyle(ChatFormatting.GREEN)
