@@ -82,7 +82,7 @@ public final class Ui {
             case "Proxies" -> mc.gui.setScreen(new ProxyScreen(parent));
             case "Keybinds" -> mc.gui.setScreen(new KeybindScreen(parent));
             case "Macros" -> mc.gui.setScreen(new ChatMacroScreen(parent));
-            case "HUD" -> mc.gui.setScreen(new HudEditorScreen(parent));
+            case "HUD" -> mc.gui.setScreen(new HudEditorScreen(mc.gui.screen()));
             case "Settings" -> mc.gui.setScreen(new SettingsScreen(parent));
             default -> { }
         }
