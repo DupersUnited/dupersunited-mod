@@ -108,10 +108,10 @@ public class ConfigManager {
         ClickGui.categoryCollapsed.forEach(clickguiCategoryCollapsed::addProperty);
         root.add("clickguiCategoryCollapsed", clickguiCategoryCollapsed);
 
-        if (!unregisteredData.isEmpty()) {
-            unregisteredData.asMap().forEach(root::add);
-            unregisteredData.asMap().clear();
-        }
+        unregisteredData.asMap().forEach((section, entries) -> {
+            JsonObject saved = root.getAsJsonObject(section);
+            entries.getAsJsonObject().asMap().forEach(saved.asMap()::putIfAbsent);
+        });
 
         return root;
     }
