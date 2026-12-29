@@ -35,14 +35,13 @@ Macros lets you record actions you perform and play them back later.
 
 There are two ways to start recording a macro:
 
-> Use a keybind you've assigned to Record Macro.
+> Use the **Start Recording** keybind.
 >
-> Run `/du macro record [name] [gui] [includeMovement]`.
+> Run `/du macro record [includeMovement]`.
 
-Omit the GUI or use `*` to start immediately. Quote a GUI title containing spaces,
-for example `/du macro record my-macro "Large Chest" true`. The final argument
-opts in to recording camera movement. Delete an existing macro before recording
-another one with the same name.
+Recording starts immediately with any GUI. Recordings use the first available
+name in the series `recording-1`, `recording-2`, and so on. Use
+`/du macro record true` to include camera movement.
 
 Once recording starts, you'll be notified in-game. From there, you can perform any actions you want to include in the macro, such as:
 
@@ -70,17 +69,17 @@ The command also cancels a recording that's still waiting for its target GUI.
 Once you've recorded a macro, you can run it in two ways, by running /du macro run (name) or by assigning the macro to a keybind and press the assigned key.
 
 Open a macro in **Macros** to edit its script. Use **Check** to validate the
-draft without running it. **Run Draft** plays chat and wait actions without
-saving. Click a diagnostic to jump to its line, or click an action in **Tips**
-to insert an example. Recording and playback defaults are under **Macros → Defaults**.
+draft without running it. In-game, **Run** saves the macro, closes the editor,
+and starts playback. Click a diagnostic to jump to its line, or click an action in **Tips**
+to insert an example.
 
 ### Macro timing
 
 - `wait 20` waits 20 game ticks. At 20 ticks per second, that's about one second.
 - `waitms 250` converts milliseconds to game ticks, rounding up to a minimum of one tick.
-- `@250 chat "Hello"` sets the delay before that line to 250 ms in place of the
-  default playback delay. On a `wait` or `waitms` line, the longer of the two
-  delays is used; they're not added together.
+- Playback adds no initial delay and runs up to one action per tick. Recorded
+  or scripted delays such as `@250` still apply. On a `wait` or `waitms` line,
+  the longer of the two delays is used; they're not added together.
 - Pausing playback freezes its timers. Stepping lets the current action finish,
   then pauses again. An explicit GUI or teleport wait that times out stops
   playback and reports its location. Leaving the world also stops playback.

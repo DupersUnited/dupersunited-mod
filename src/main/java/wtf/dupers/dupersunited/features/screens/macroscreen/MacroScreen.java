@@ -35,7 +35,7 @@ public class MacroScreen extends DuScreen {
     @Override
     protected void init() {
         int w = Math.min(300, width), x = (width - w) / 2;
-        int buttonWidth = (w - PAD * 2 - 12) / 3;
+        int buttonWidth = (w - PAD * 2 - 6) / 2;
         addRenderableWidget(Button.builder(Component.literal("New Macro").withStyle(ChatFormatting.AQUA), btn -> {
             Macros registry = Macros.getInstance();
             String name = registry.getUniqueMacroName("new-macro");
@@ -47,11 +47,9 @@ public class MacroScreen extends DuScreen {
             ModSettings.alwaysShowMacroHud.toggle();
             btn.setMessage(macroHudLabel());
             ConfigManager.save();
-        }).bounds(x + PAD + buttonWidth + 6, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP)
+        }).bounds(x + w - PAD - buttonWidth, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP)
             .tooltip(Tooltip.create(Component.literal("Show the macro HUD even when no macro is running.")))
             .build());
-        addRenderableWidget(Button.builder(Component.literal("Defaults"), btn -> mc.gui.setScreen(new MacroDefaultsScreen(this)))
-            .bounds(x + w - PAD - buttonWidth, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP).build());
         stopButton = addRenderableWidget(Button.builder(Component.literal("Stop"), btn -> MacroManager.stop())
             .bounds(x + w - PAD - 36, 30, 36, 16).build());
         stopButton.visible = MacroManager.isRunning();

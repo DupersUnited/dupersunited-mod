@@ -29,32 +29,14 @@ public class MacroManager {
     private static long lastActionTick = 0;
     private static long tickCount = 0;
     private static int lastSyncId = -1;
-    private static boolean waitingForFirstClick = false;
     private static boolean paused = false;
     private static boolean stepOnce = false;
     private static int lastLoggedIndex = -1;
     private static boolean verboseChat = false;
-    private static boolean chatOnly = false;
 
     private static int teleportSeq = 0;
     private static int teleportSeqAtAction = 0;
     private static double lastTeleportDistance = 0;
-
-    private static long firstClickDelay() {
-        return ModSettings.macroFirstClickDelay.getValue().longValue();
-    }
-
-    private static long clickInterval() {
-        return ModSettings.macroClickInterval.getValue().longValue();
-    }
-
-    private static long firstClickDelayTicks() {
-        return msToTicks(firstClickDelay());
-    }
-
-    private static long clickIntervalTicks() {
-        return msToTicks((long) clickInterval());
-    }
 
     private static long msToTicks(long ms) {
         return Math.max(1, ms / 50 + (ms % 50 > 0 ? 1 : 0));
@@ -64,11 +46,7 @@ public class MacroManager {
         return switch (action.kind()) {
             case WAIT_TICKS -> Math.max(msToTicks(action.sinceLastMs()), action.count());
             case WAIT_MS -> Math.max(msToTicks(action.sinceLastMs()), msToTicks(action.count()));
-            default -> {
-                if (action.sinceLastMs() > 0) yield msToTicks(action.sinceLastMs());
-                if (!waitingForFirstClick) yield clickIntervalTicks();
-                yield chatOnly && action.kind() == Macros.ActionKind.SEND_CHAT ? 0 : firstClickDelayTicks();
-            }
+            default -> action.sinceLastMs() > 0 ? msToTicks(action.sinceLastMs()) : 0;
         };
     }
 
@@ -92,13 +70,11 @@ public class MacroManager {
     public static void startMacro(Macros.Macro macro) {
         List<Macros.MacroAction> steps = macro.actions();
         verboseChat = false;
-        chatOnly = isChatOnly(steps);
         runningMacroName = macro.name();
         activeSequence = new ArrayList<>(steps);
         sourceLines = MacroCode.parse(MacroCode.restoreDraft(macro.code(), steps)).lines();
         currentIndex = 0;
         lastLoggedIndex = -1;
-        waitingForFirstClick = true;
         paused = false;
         stepOnce = false;
         lastActionTick = tickCount;
@@ -176,23 +152,18 @@ public class MacroManager {
             return;
         }
 
-        if (paused && !stepOnce) return;
-        tickCount++;
-
         if (currentIndex >= activeSequence.size()) {
-            long delay = waitingForFirstClick ? firstClickDelayTicks() : clickIntervalTicks();
-            if (tickCount - lastActionTick < delay) return;
-
-            {
-                MainCommand.sendMessage(Component.literal("Macro ")
-                    .append(Component.literal(runningMacroName).withStyle(ChatFormatting.AQUA))
-                    .append(Component.literal(" has "))
-                    .append(Component.literal("completed").withStyle(ChatFormatting.GREEN))
-                    .append(Component.literal("!")), true);
-                stop();
-            }
+            MainCommand.sendMessage(Component.literal("Macro ")
+                .append(Component.literal(runningMacroName).withStyle(ChatFormatting.AQUA))
+                .append(Component.literal(" has "))
+                .append(Component.literal("completed").withStyle(ChatFormatting.GREEN))
+                .append(Component.literal("!")), true);
+            stop();
             return;
         }
+
+        if (paused && !stepOnce) return;
+        tickCount++;
 
         Macros.MacroAction action = activeSequence.get(currentIndex);
 
@@ -391,7 +362,6 @@ public class MacroManager {
     private static void advance() {
         stepOnce = false;
         currentIndex++;
-        waitingForFirstClick = false;
         lastActionTick = tickCount;
         teleportSeqAtAction = teleportSeq;
     }

@@ -5,7 +5,6 @@ import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import wtf.dupers.dupersunited.MainClient;
-import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.modules.misc.PropagandaModule;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,11 +14,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Screen.class)
 public abstract class ScreenMixin extends AbstractContainerEventHandler {
-
-    @Inject(method = "init", at = @At("HEAD"))
-    private void onInit(CallbackInfo ci) {
-        Macros.getInstance().checkScreen((Screen)(Object)this);
-    }
 
     /* Propaganda Module */
 

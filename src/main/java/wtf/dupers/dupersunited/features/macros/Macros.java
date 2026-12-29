@@ -16,7 +16,6 @@ import org.slf4j.LoggerFactory;
 import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.api.keybind.Keybind;
 import wtf.dupers.dupersunited.commands.MainCommand;
-import wtf.dupers.dupersunited.features.ModSettings;
 import wtf.dupers.dupersunited.keybinds.KeybindManager;
 
 import java.io.*;
@@ -40,7 +39,7 @@ public class Macros {
             long now = System.currentTimeMillis();
             if (now - lastRecordTime < 1000) return;
             lastRecordTime = now;
-            getInstance().prepareRecording(ModSettings.macroRecordName.getValue(), ModSettings.macroRecordGui.getValue(), false);
+            getInstance().prepareRecording(false);
         }
     };
 
@@ -233,10 +232,8 @@ public class Macros {
     private final Path MACRO_DIR = SharedVariables.DIRECTORY.resolve("macros");
 
     public boolean isRecording = false;
-    private boolean waitingForTargetGui = false;
 
     private String currentMacroName = "";
-    private String targetGuiName = "*";
     private boolean includeMovement;
 
     private final List<MacroAction> currentClicks = new ArrayList<>();
@@ -262,51 +259,28 @@ public class Macros {
         return instance;
     }
 
-    public boolean prepareRecording(@Nullable String name, String guiName, boolean includeMovement) {
-        if (isRecording || waitingForTargetGui) {
+    public boolean prepareRecording(boolean includeMovement) {
+        if (isRecording) {
             MainCommand.sendMessage("Finish the current recording with /du macro finish first.", true);
             return false;
         }
-        String candidate = (name == null || name.isBlank()) ? generateDefaultName() : normalizeName(name);
-        if (!isValidMacroName(candidate)) {
-            MainCommand.sendMessage("Invalid macro name.", true);
-            return false;
-        }
-        if (getMacro(candidate) != null || isNameTaken(candidate)) {
-            showRecordingNameTaken(candidate);
-            return false;
-        }
-
-        currentMacroName = candidate;
-        targetGuiName = guiName.isBlank() || guiName.equalsIgnoreCase("Any") ? "*" : guiName;
+        int i = 1;
+        while (isNameTaken("recording-" + i)) i++;
+        currentMacroName = "recording-" + i;
         this.includeMovement = includeMovement;
         currentClicks.clear();
         lastActionTimestamp = 0;
         resetRecordTracker();
 
         Screen screen = mc.gui.screen();
-        if (targetGuiName.equals("*") || matchesTargetGui(screen)) {
-            startRecording();
-            if (screen instanceof AbstractContainerScreen<?>) mc.gui.setScreen(screen);
-        } else {
-            waitingForTargetGui = true;
-            recordingNotice("Waiting for GUI \"" + targetGuiName + "\" to start recording " + currentMacroName + ".");
-        }
+        isRecording = true;
+        MainCommand.sendMessage("Recording macro " + currentMacroName + ". Use /du macro finish to end the recording.", true);
+        if (screen instanceof AbstractContainerScreen<?>) mc.gui.setScreen(screen);
         return true;
-    }
-
-    private void recordingNotice(String message) {
-        MainCommand.sendMessage(message + " Use /du macro finish to end the recording.", true);
     }
 
     private void showRecordingNameTaken(String name) {
         MainCommand.sendMessage("Macro " + name + " already exists. Delete it before recording a new one with that name.", true);
-    }
-
-    private void startRecording() {
-        isRecording = true;
-        waitingForTargetGui = false;
-        recordingNotice("Recording macro " + currentMacroName + ".");
     }
 
     private String generateDefaultName() {
@@ -453,15 +427,6 @@ public class Macros {
         }
     }
 
-    public void checkScreen(Screen screen) {
-        if (waitingForTargetGui && matchesTargetGui(screen)) startRecording();
-    }
-
-    private boolean matchesTargetGui(@Nullable Screen screen) {
-        return screen instanceof AbstractContainerScreen<?>
-            && screen.getTitle().getString().toLowerCase(Locale.ROOT).contains(targetGuiName.toLowerCase(Locale.ROOT));
-    }
-
     public void recordClick(int slotId, ContainerInput type, int button) {
         if (!isRecording) return;
         currentClicks.add(stampElapsed(MacroAction.click(slotId, type, button)));
@@ -546,11 +511,6 @@ public class Macros {
     }
 
     public void finalizeRecording() {
-        if (waitingForTargetGui) {
-            waitingForTargetGui = false;
-            MainCommand.sendMessage(Component.literal("Cancelled the recording before its target GUI opened."), true);
-            return;
-        }
         if (!isRecording) {
             MainCommand.sendMessage(Component.literal("No macro recording is active."), true);
             return;

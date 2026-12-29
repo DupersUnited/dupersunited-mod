@@ -16,7 +16,6 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import wtf.dupers.dupersunited.features.macros.MacroCode;
-import wtf.dupers.dupersunited.features.macros.MacroManager;
 import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
 import wtf.dupers.dupersunited.features.screens.ui.Theme;
@@ -45,6 +44,7 @@ public class MacroEditorScreen extends Screen {
     private MultiLineEditBox editor;
     private EditBox nameField;
     private Button bindButton;
+    private Button runButton;
     private List<String> errors = List.of();
     private List<MacroCode.Diagnostic> diagnostics = List.of();
     private List<Integer> errorOffsets = List.of();
@@ -128,10 +128,11 @@ public class MacroEditorScreen extends Screen {
         }
         addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> mc.gui.setScreen(parent))
             .bounds(right - buttonWidth * 3 - buttonGap * 2, buttonsY, buttonWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal(buttonWidth >= 52 ? "Run Draft" : "Run").withStyle(ChatFormatting.AQUA), btn -> run())
-            .tooltip(Tooltip.create(Component.literal("Run Draft supports chat and wait actions. Use Check to validate any script.")))
+        runButton = addRenderableWidget(Button.builder(Component.literal("Run").withStyle(ChatFormatting.AQUA), btn -> apply(true))
+            .tooltip(Tooltip.create(Component.literal("Save and run this macro in-game.")))
             .bounds(right - buttonWidth * 2 - buttonGap, buttonsY, buttonWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Save").withColor(Theme.good), btn -> apply())
+        runButton.active = canRun();
+        addRenderableWidget(Button.builder(Component.literal("Save").withColor(Theme.good), btn -> apply(false))
             .bounds(right - buttonWidth, buttonsY, buttonWidth, 20).build());
     }
 
@@ -192,10 +193,24 @@ public class MacroEditorScreen extends Screen {
             Component.literal("Delete"), Component.literal("Cancel")));
     }
 
-    private void apply() {
+    @Override
+    public void tick() {
+        runButton.active = canRun();
+    }
+
+    private boolean canRun() {
+        return mc.level != null && mc.player != null && mc.gameMode != null && mc.getConnection() != null;
+    }
+
+    private void apply(boolean run) {
+        if (run && !canRun()) return;
         String code = editor.getValue();
         List<Macros.MacroAction> actions = parseDraft(code);
         if (actions == null) return;
+        if (run && actions.isEmpty()) {
+            errors = List.of("Add at least one action to run the macro.");
+            return;
+        }
 
         String name = Macros.normalizeName(nameField.getValue().trim());
         if (name.isEmpty()) {
@@ -213,43 +228,13 @@ public class MacroEditorScreen extends Screen {
             errors = List.of("Name is already in use.");
             return;
         }
-        /*
-        boolean newOrChatBinding = pendingKey != macro.key() || MacroManager.isChatOnly(macro.actions());
-        if (pendingKey != GLFW.GLFW_KEY_UNKNOWN && newOrChatBinding && !MacroManager.isChatOnly(actions)) {
-            errors = List.of("Clear the bind before saving actions other than chat or waits.");
-            return;
-        }
-         */
         if (!macros.saveMacroEdits(macro, name, pendingKey, actions, code)) {
             errors = List.of("Could not save the macro. Your edits are still here.");
             return;
         }
         KeybindManager.ignoreHeldRegisteredKey(pendingKey);
-        mc.gui.setScreen(parent);
-    }
-
-    private void run() {
-        List<Macros.MacroAction> actions = parseDraft(editor.getValue());
-        if (actions == null) return;
-        if (actions.isEmpty()) {
-            errors = List.of("Add at least one action to run the macro.");
-            return;
-        }
-        if (!MacroManager.isChatOnly(actions)) {
-            errors = List.of("Run Draft supports chat and waits. Use Check for this script.");
-            return;
-        }
-        if (mc.player == null || mc.getConnection() == null) {
-            errors = List.of("Join a world to run a macro.");
-            return;
-        }
-
-        Macros.Macro draft = new Macros.Macro(macro.name(), pendingKey, actions, macro.description(), macro.version(), editor.getValue());
-        if (!MacroManager.startVerboseChatMacro(draft)) {
-            errors = List.of("Run supports chat and wait actions only.");
-            return;
-        }
-        errors = List.of();
+        mc.gui.setScreen(run ? null : parent);
+        if (run) macros.runMacro(name);
     }
 
     private @Nullable List<Macros.MacroAction> parseDraft(String code) {
@@ -422,7 +407,7 @@ public class MacroEditorScreen extends Screen {
             return true;
         }
         if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
-            apply();
+            apply(false);
             return true;
         }
         if (input.key() == GLFW.GLFW_KEY_TAB && !input.hasShiftDown() && editor != null && editor.isFocused()) {
