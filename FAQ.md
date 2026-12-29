@@ -68,18 +68,29 @@ The command also cancels a recording that's still waiting for its target GUI.
 
 Once you've recorded a macro, you can run it in two ways, by running /du macro run (name) or by assigning the macro to a keybind and press the assigned key.
 
-Open a macro in **Macros** to edit its script. Use **Check** to validate the
-draft without running it. In-game, **Run** saves the macro, closes the editor,
-and starts playback. Click a diagnostic to jump to its line, or click an action in **Tips**
+Open a macro in **Macros** to edit its script. The editor checks your script as
+you type. Hover over a marked line to see its error. In-game, **Run** saves the
+macro, closes the editor, and starts playback. Click an action in **Tips**
 to insert an example.
 
 ### Macro timing
 
-- `wait 20` waits 20 game ticks. At 20 ticks per second, that's about one second.
-- `waitms 250` converts milliseconds to game ticks, rounding up to a minimum of one tick.
-- Playback adds no initial delay and runs up to one action per tick. Recorded
-  or scripted delays such as `@250` still apply. On a `wait` or `waitms` line,
-  the longer of the two delays is used; they're not added together.
+- Durations require an explicit unit. `wait 20 ticks` and
+  `wait 20 minecraft ticks` both wait 20 game ticks.
+- `wait 2 seconds` and `wait 2 minutes` use real elapsed time. You can use
+  milliseconds (`ms`), seconds, minutes, hours, and days, including decimals.
+- `wait 1 minecraft minute` and `wait 2 minecraft days` use the Minecraft
+  day length of 24,000 game ticks. Fractional ticks round up; changing the
+  world's time of day does not skip a wait.
+- GUI and teleport timeouts use the same duration syntax. For example,
+  `wait for gui "Large Chest" or 3 seconds`, `wait for gui-close or 1 minecraft hour`,
+  or `wait for teleport or 5 seconds`.
+  Unspecified timeouts still default to 600 ticks.
+- `@250` at the start of a line is a 250 ms delay captured during recording,
+  rounded up to game ticks. It can be edited or removed. On a wait line, both
+  the recorded delay and the wait must have elapsed. When editing older macros,
+  `waitms 250` becomes `wait 5 ticks` to preserve playback timing. Use
+  `wait 250 ms` for real time.
 - Pausing playback freezes its timers. Stepping lets the current action finish,
   then pauses again. An explicit GUI or teleport wait that times out stops
   playback and reports its location. Leaving the world also stops playback.

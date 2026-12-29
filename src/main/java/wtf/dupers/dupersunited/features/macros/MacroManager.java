@@ -27,6 +27,8 @@ public class MacroManager {
     private static String runningMacroName = "";
 
     private static long lastActionTick = 0;
+    private static long lastActionNanos;
+    private static long pausedAtNanos;
     private static long tickCount = 0;
     private static int lastSyncId = -1;
     private static boolean paused = false;
@@ -38,16 +40,16 @@ public class MacroManager {
     private static int teleportSeqAtAction = 0;
     private static double lastTeleportDistance = 0;
 
-    private static long msToTicks(long ms) {
+    static long msToTicks(long ms) {
         return Math.max(1, ms / 50 + (ms % 50 > 0 ? 1 : 0));
     }
 
-    private static long actionDelay(Macros.MacroAction action) {
-        return switch (action.kind()) {
-            case WAIT_TICKS -> Math.max(msToTicks(action.sinceLastMs()), action.count());
-            case WAIT_MS -> Math.max(msToTicks(action.sinceLastMs()), msToTicks(action.count()));
-            default -> action.sinceLastMs() > 0 ? msToTicks(action.sinceLastMs()) : 0;
-        };
+    private static boolean actionReady(Macros.MacroAction action) {
+        long ticks = tickCount - lastActionTick;
+        if (action.sinceLastMs() > 0 && ticks < msToTicks(action.sinceLastMs())) return false;
+        if (!(action.arguments() instanceof Macros.Duration duration)) return true;
+        if (action.kind() == Macros.ActionKind.WAIT_MS) return ticks >= msToTicks((long) duration.time().amount());
+        return duration.time().elapsed(ticks, System.nanoTime() - lastActionNanos);
     }
 
     public static boolean startVerboseChatMacro(Macros.Macro macro) {
@@ -78,6 +80,7 @@ public class MacroManager {
         paused = false;
         stepOnce = false;
         lastActionTick = tickCount;
+        lastActionNanos = System.nanoTime();
         teleportSeqAtAction = teleportSeq;
         lastSyncId = mc.gui.screen() instanceof AbstractContainerScreen<?> screen
             ? screen.getMenu().containerId
@@ -99,16 +102,22 @@ public class MacroManager {
     }
 
     public static void pause() {
-        if (currentIndex != -1) paused = true;
+        if (isRunning() && (!paused || stepOnce)) {
+            pausedAtNanos = System.nanoTime();
+            paused = true;
+            stepOnce = false;
+        }
     }
 
     public static void resume() {
+        if (paused && !stepOnce) lastActionNanos += System.nanoTime() - pausedAtNanos;
         paused = false;
         stepOnce = false;
     }
 
     public static void step() {
         if (currentIndex != -1) {
+            if (paused && !stepOnce) lastActionNanos += System.nanoTime() - pausedAtNanos;
             paused = true;
             stepOnce = true;
         }
@@ -167,7 +176,7 @@ public class MacroManager {
 
         Macros.MacroAction action = activeSequence.get(currentIndex);
 
-        if (tickCount - lastActionTick < actionDelay(action)) return;
+        if (!actionReady(action)) return;
 
         //DEBUG TOOLS
         if (lastLoggedIndex != currentIndex) {
@@ -266,8 +275,7 @@ public class MacroManager {
                 advance();
             }
             case WAIT_TICKS, WAIT_MS -> {
-                String name = action.kind() == Macros.ActionKind.WAIT_TICKS ? "wait" : "waitms";
-                logChatStep(name + " " + action.count());
+                logChatStep(MacroCode.toLine(action));
                 advance();
             }
             case LOOK -> {
@@ -351,7 +359,7 @@ public class MacroManager {
     }
 
     private static boolean waitTimedOut(Macros.MacroAction action) {
-        if (tickCount - lastActionTick < action.waitTimeoutTicks()) return false;
+        if (!action.timeout().elapsed(tickCount - lastActionTick, System.nanoTime() - lastActionNanos)) return false;
 
         MainCommand.sendMessage(Component.literal(runningMacroName + ": timed out at " + stepLocation())
             .withStyle(ChatFormatting.RED), true);
@@ -363,6 +371,8 @@ public class MacroManager {
         stepOnce = false;
         currentIndex++;
         lastActionTick = tickCount;
+        lastActionNanos = System.nanoTime();
+        if (paused) pausedAtNanos = lastActionNanos;
         teleportSeqAtAction = teleportSeq;
     }
 }

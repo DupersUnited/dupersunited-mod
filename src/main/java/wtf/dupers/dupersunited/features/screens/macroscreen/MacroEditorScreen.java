@@ -13,7 +13,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import wtf.dupers.dupersunited.features.macros.MacroCode;
 import wtf.dupers.dupersunited.features.macros.Macros;
@@ -26,6 +25,7 @@ import wtf.dupers.dupersunited.mixin.accessor.MultiLineEditBoxAccessor;
 import java.util.List;
 import java.util.Locale;
 import java.util.ArrayList;
+import java.util.regex.Pattern;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
@@ -33,6 +33,7 @@ public class MacroEditorScreen extends Screen {
     public static final Component SCRIPT_LABEL = Component.literal("Macro script");
     private static final int TIPS_WIDTH = 184;
     private static final int TIPS_GAP = 16;
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
     private final Screen parent;
     private final Macros.Macro macro;
@@ -45,13 +46,12 @@ public class MacroEditorScreen extends Screen {
     private EditBox nameField;
     private Button bindButton;
     private Button runButton;
-    private List<String> errors = List.of();
-    private List<MacroCode.Diagnostic> diagnostics = List.of();
+    private Button saveButton;
+    private String saveError = "";
+    private MacroCode.Result validation;
     private List<Integer> errorOffsets = List.of();
     private List<String> suggestions = List.of();
     private String hint = "";
-    private String checkedText;
-    private String checkMessage;
 
     public MacroEditorScreen(Screen parent, Macros.Macro macro) {
         super(Component.literal("Macro Editor"));
@@ -98,28 +98,18 @@ public class MacroEditorScreen extends Screen {
             .build(font, w, Math.max(18, height - 140), SCRIPT_LABEL);
         editor.setCharacterLimit(100_000);
         editor.setValue(pendingText);
-        editor.setValueListener(text -> {
-            if (text.equals(checkedText)) return;
-            errors = List.of();
-            diagnostics = List.of();
-            errorOffsets = List.of();
-            checkMessage = null;
-        });
+        editor.setValueListener(this::validate);
         addRenderableWidget(editor);
         setInitialFocus(editor);
         refreshHints();
 
         int buttonGap = 4;
-        int buttons = sideTips ? 5 : 6;
+        int buttons = sideTips ? 4 : 5;
         int buttonWidth = Math.min(70, (w - (buttons - 1) * buttonGap) / buttons);
         int buttonsY = height - 34;
         int right = x + w;
         addRenderableWidget(Button.builder(Component.literal("Delete").withStyle(ChatFormatting.RED), btn -> confirmDelete())
             .bounds(x, buttonsY, buttonWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Check"), btn -> {
-            var actions = parseDraft(editor.getValue());
-            if (actions != null) checkMessage = "Script is valid (" + actions.size() + " actions).";
-        }).bounds(right - buttonWidth * 4 - buttonGap * 3, buttonsY, buttonWidth, 20).build());
         if (sideTips) {
             addRenderableWidget(new MacroTipsList(font, right + TIPS_GAP, 9, TIPS_WIDTH, height - 18, this::insertExample));
         } else {
@@ -132,8 +122,9 @@ public class MacroEditorScreen extends Screen {
             .tooltip(Tooltip.create(Component.literal("Save and run this macro in-game.")))
             .bounds(right - buttonWidth * 2 - buttonGap, buttonsY, buttonWidth, 20).build());
         runButton.active = canRun();
-        addRenderableWidget(Button.builder(Component.literal("Save").withColor(Theme.good), btn -> apply(false))
+        saveButton = addRenderableWidget(Button.builder(Component.literal("Save").withColor(Theme.good), btn -> apply(false))
             .bounds(right - buttonWidth, buttonsY, buttonWidth, 20).build());
+        validate(editor.getValue());
     }
 
     private void openTips() {
@@ -186,8 +177,8 @@ public class MacroEditorScreen extends Screen {
             if (confirmed && Macros.getInstance().deleteMacro(macro)) {
                 mc.gui.setScreen(parent);
             } else {
-                if (confirmed) errors = List.of("Could not delete the macro.");
                 mc.gui.setScreen(this);
+                if (confirmed) saveError = "Could not delete the macro.";
             }
         }, Component.literal("Delete " + macro.name() + "?"), Component.literal("This cannot be undone."),
             Component.literal("Delete"), Component.literal("Cancel")));
@@ -205,31 +196,35 @@ public class MacroEditorScreen extends Screen {
     private void apply(boolean run) {
         if (run && !canRun()) return;
         String code = editor.getValue();
-        List<Macros.MacroAction> actions = parseDraft(code);
-        if (actions == null) return;
+        if (!validation.ok()) {
+            setFocused(editor);
+            field().seekCursor(Whence.ABSOLUTE, errorOffsets.getFirst());
+            return;
+        }
+        List<Macros.MacroAction> actions = validation.actions();
         if (run && actions.isEmpty()) {
-            errors = List.of("Add at least one action to run the macro.");
+            saveError = "Add at least one action to run the macro.";
             return;
         }
 
         String name = Macros.normalizeName(nameField.getValue().trim());
         if (name.isEmpty()) {
-            errors = List.of("Name cannot be empty.");
+            saveError = "Name cannot be empty.";
             return;
         }
 
         Macros macros = Macros.getInstance();
         if (!macros.isValidMacroName(name)) {
-            errors = List.of("Macro names cannot contain path separators or control characters.");
+            saveError = "Macro names cannot contain path separators or control characters.";
             return;
         }
         Macros.Macro matching = macros.getMacro(name);
         if (matching != null && !matching.name().equals(macro.name())) {
-            errors = List.of("Name is already in use.");
+            saveError = "Name is already in use.";
             return;
         }
         if (!macros.saveMacroEdits(macro, name, pendingKey, actions, code)) {
-            errors = List.of("Could not save the macro. Your edits are still here.");
+            saveError = "Could not save the macro. Your edits are still here.";
             return;
         }
         KeybindManager.ignoreHeldRegisteredKey(pendingKey);
@@ -237,44 +232,22 @@ public class MacroEditorScreen extends Screen {
         if (run) macros.runMacro(name);
     }
 
-    private @Nullable List<Macros.MacroAction> parseDraft(String code) {
-        checkedText = code;
-        checkMessage = null;
-        MacroCode.Result result = MacroCode.parse(code);
-        diagnostics = result.errors();
-        errorOffsets = List.of();
-        if (!result.ok()) {
-            var offsets = new ArrayList<Integer>();
-            int line = 1;
-            int offset = 0;
-            for (var error : diagnostics) {
-                while (line < error.line()) {
-                    int end = code.indexOf('\n', offset);
-                    if (end < 0) break;
-                    offset = end + 1;
-                    line++;
-                }
-                offsets.add(offset);
-            }
-            errorOffsets = offsets;
-            errors = diagnostics.stream().map(error -> "Line " + error.line() + ": " + error.message()).toList();
-            jumpToLine(diagnostics.getFirst().line());
-            return null;
-        }
-        errors = List.of();
-        return result.actions();
-    }
-
-    private void jumpToLine(int line) {
-        String text = editor.getValue();
+    private void validate(String code) {
+        saveError = "";
+        validation = MacroCode.parse(code);
+        saveButton.setTooltip(validation.ok() ? null : Tooltip.create(Component.literal("Errors in macro. Resolve before saving.")));
+        var offsets = new ArrayList<Integer>();
+        var breaks = LINE_BREAK.matcher(code);
+        int line = 1;
         int offset = 0;
-        for (int i = 1; i < line; i++) {
-            int newline = text.indexOf('\n', offset);
-            if (newline < 0) break;
-            offset = newline + 1;
+        for (var error : validation.errors()) {
+            while (line < error.line() && breaks.find()) {
+                offset = breaks.end();
+                line++;
+            }
+            offsets.add(offset);
         }
-        setFocused(editor);
-        field().seekCursor(Whence.ABSOLUTE, offset);
+        errorOffsets = offsets;
     }
 
     @Override
@@ -310,7 +283,7 @@ public class MacroEditorScreen extends Screen {
         String typed = info.before().stripLeading().replaceFirst("^@\\d+\\s+", "");
         String prefix = typed.toLowerCase(Locale.ROOT);
 
-        if (!typed.isEmpty() && !typed.contains(" ") && !typed.contains("\t")) {
+        if (!typed.isEmpty()) {
             suggestions = MacroCode.ACTIONS.stream().map(action -> action.keyword)
                 .filter(name -> name.startsWith(prefix) && !name.equals(prefix))
                 .limit(8)
@@ -320,9 +293,8 @@ public class MacroEditorScreen extends Screen {
         }
 
         String trimmed = info.line().strip().replaceFirst("^@\\d+\\s+", "");
-        String keyword = trimmed.isEmpty() ? "" : trimmed.split("\\s+")[0].toLowerCase(Locale.ROOT);
-        var action = MacroCode.action(keyword);
-        if (keyword.isEmpty()) {
+        var action = MacroCode.actionForLine(trimmed);
+        if (trimmed.isEmpty()) {
             hint = "Type an action name, pressing tab will complete it.";
         } else {
             hint = action == null ? "Unknown action! Press Tab for suggestions."
@@ -360,40 +332,47 @@ public class MacroEditorScreen extends Screen {
         Ui.box(graphics, x - 8, 8, w + 16, height - 16);
         Ui.header(graphics, x - 7, 9, w + 14, 20);
         graphics.text(font, getTitle(), x, 15, Theme.text);
-        String syntax = font.plainSubstrByWidth("@ms delay  |  # comment", Math.max(0, w - font.width(getTitle()) - 8));
+        String syntax = font.plainSubstrByWidth("@250 = recorded delay  |  # comment", Math.max(0, w - font.width(getTitle()) - 8));
         graphics.text(font, syntax, x + w - font.width(syntax), 15, Theme.dim, false);
         graphics.text(font, "Name", x, 40, Theme.soft, false);
 
         int border = editor.isFocused() ? Theme.info : Theme.border;
         Ui.box(graphics, x - 1, editor.getY() - 1, w + 2, editor.getHeight() + 2, Theme.inset, border);
 
-        if (errors.isEmpty()) {
-            String message = checkMessage == null ? hint : checkMessage;
-            graphics.text(font, font.plainSubstrByWidth(message, w), x, height - 70, checkMessage == null ? Theme.soft : Theme.good, false);
+        if (saveError.isEmpty()) {
+            graphics.text(font, font.plainSubstrByWidth(hint, w), x, height - 70, Theme.soft, false);
             if (!suggestions.isEmpty()) {
                 String completion = "Tab: " + String.join("  ", suggestions);
                 graphics.text(font, font.plainSubstrByWidth(completion, w), x, height - 59, Theme.info, false);
             }
         } else {
-            for (int i = 0; i < Math.min(errors.size(), 3); i++) {
-                graphics.text(font, font.plainSubstrByWidth(errors.get(i), w), x, height - 72 + i * 10, Theme.bad, false);
-            }
+            graphics.text(font, font.plainSubstrByWidth(saveError, w), x, height - 70, Theme.bad, false);
         }
 
         graphics.fill(x, height - 40, x + w, height - 39, Theme.line);
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        drawErrorMarkers(graphics);
+        drawErrorMarkers(graphics, mouseX, mouseY);
     }
 
-    private void drawErrorMarkers(GuiGraphicsExtractor graphics) {
+    private void drawErrorMarkers(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         if (errorOffsets.isEmpty()) return;
         int y = editor.getY() + 4 - (int) editor.scrollAmount();
+        int left = editor.getX() - 5;
         int error = 0;
         for (var line : field().iterateLines()) {
             if (error == errorOffsets.size() || y >= editor.getBottom()) break;
             if (errorOffsets.get(error) <= line.endIndex()) {
-                if (y >= editor.getY()) graphics.fill(editor.getX() - 5, y, editor.getX() - 3,
-                    Math.min(editor.getBottom(), y + font.lineHeight - 1), Theme.bad);
+                int top = Math.max(editor.getY(), y);
+                int bottom = Math.min(editor.getBottom(), y + font.lineHeight);
+                if (top < bottom) {
+                    graphics.fill(left, top, left + 2, bottom, Theme.bad);
+                    if (mouseX >= left && mouseX < editor.getRight() - editor.scrollbarWidth()
+                        && mouseY >= top && mouseY < bottom) {
+                        var problem = validation.errors().get(error);
+                        var message = Component.literal("Line " + problem.line() + ": " + problem.message());
+                        graphics.setTooltipForNextFrame(font.split(message, Math.min(260, width - 24)), mouseX, mouseY);
+                    }
+                }
                 error++;
             }
             y += font.lineHeight;
@@ -423,12 +402,6 @@ public class MacroEditorScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         if (listeningForKey) {
             captureKey(click.button());
-            return true;
-        }
-        int row = (int) Math.floor((click.y() - (height - 72)) / 10);
-        if (click.button() == 0 && row >= 0 && row < Math.min(3, diagnostics.size())
-            && click.x() >= editor.getX() && click.x() < editor.getRight()) {
-            jumpToLine(diagnostics.get(row).line());
             return true;
         }
         return super.mouseClicked(click, doubled);

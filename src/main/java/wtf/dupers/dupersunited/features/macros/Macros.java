@@ -30,7 +30,7 @@ public class Macros {
     private static Macros instance;
     private final Logger LOGGER = LoggerFactory.getLogger("Macros");
 
-    public static final int MACRO_VERSION = 2;
+    public static final int MACRO_VERSION = 3;
     public static final Keybind RECORD_KEYBIND = new Keybind("Start Recording", GLFW.GLFW_KEY_UNKNOWN) {
         private long lastRecordTime;
 
@@ -45,6 +45,7 @@ public class Macros {
 
     // wait actions time out after this many ticks (30s) unless the action carries its own timeout
     public static final int DEFAULT_WAIT_TIMEOUT_TICKS = 600;
+    static final MacroTime DEFAULT_WAIT_TIMEOUT = MacroTime.ticks(DEFAULT_WAIT_TIMEOUT_TICKS);
 
     public record Macro(String name, int key, List<MacroAction> actions, String description, int version, String code) {
         public Macro(String name, int key, List<MacroAction> actions, String description, int version) {
@@ -60,7 +61,7 @@ public class Macros {
         RESTORE_GUI("restoregui", "", "Restore the saved GUI", "", NoArguments.class),
         SEND_CHAT("chat", "<text>", "Send a chat message", "\"Hello!\"", Text.class),
         SEND_COMMAND("command", "<command>", "Run a command", "help", Text.class),
-        WAIT_TICKS("wait", "<ticks>", "Wait game ticks", "20", Duration.class),
+        WAIT_TICKS("wait", "<number> [minecraft] <unit>", "Wait ticks, real time, or Minecraft time", "2 seconds", Duration.class),
         WAIT_MS("waitms", "<ms>", "Wait milliseconds, rounded up to game ticks", "500", Duration.class),
         LOOK("look", "<yaw> <pitch>", "Set rotation", "0 0", Rotation.class),
         USE_ITEM("use", "", "Use the held item", "", NoArguments.class),
@@ -68,9 +69,9 @@ public class Macros {
         DISCONNECT("disconnect", "[reason]", "Disconnect from the server", "", Text.class),
         CONNECT("connect", "<address>", "Connect to a server", "localhost", Text.class),
         CLOSE_GUI("closegui", "", "Close the current GUI", "", NoArguments.class),
-        WAIT_FOR_GUI("waitforgui", "[timeout] [title]", "Wait for a new GUI to open", "", GuiWait.class),
-        WAIT_FOR_GUI_CLOSE("waitforguiclose", "[timeout]", "Wait for the GUI to close", "", GuiWait.class),
-        WAIT_FOR_TELEPORT("waitforteleport", "[timeout] [radius]", "Wait for a teleport", "", TeleportWait.class);
+        WAIT_FOR_GUI("wait for gui", "[title] [or <duration>]", "Wait for a new GUI to open", "\"Large Chest\" or 5 seconds", GuiWait.class),
+        WAIT_FOR_GUI_CLOSE("wait for gui-close", "[or <duration>]", "Wait for the GUI to close", "or 5 seconds", GuiWait.class),
+        WAIT_FOR_TELEPORT("wait for teleport", "[radius] [or <duration>]", "Wait for a teleport", "or 5 seconds", TeleportWait.class);
 
         public final String keyword;
         public final String syntax;
@@ -90,12 +91,18 @@ public class Macros {
     public sealed interface Arguments permits NoArguments, Click, Duration, Rotation, Text, Gui, GuiWait, TeleportWait {}
     public record NoArguments() implements Arguments {}
     public record Click(int slot, ContainerInput type, int button) implements Arguments {}
-    public record Duration(int amount) implements Arguments {}
+    public record Duration(MacroTime time) implements Arguments {
+        public Duration { Objects.requireNonNull(time, "Missing duration"); }
+    }
     public record Rotation(float yaw, float pitch) implements Arguments {}
     public record Text(String value) implements Arguments {}
     public record Gui(String title) implements Arguments {}
-    public record GuiWait(String title, int timeoutTicks) implements Arguments {}
-    public record TeleportWait(int radius, int timeoutTicks) implements Arguments {}
+    public record GuiWait(String title, MacroTime timeout) implements Arguments {
+        public GuiWait { Objects.requireNonNull(timeout, "Missing timeout"); }
+    }
+    public record TeleportWait(int radius, MacroTime timeout) implements Arguments {
+        public TeleportWait { Objects.requireNonNull(timeout, "Missing timeout"); }
+    }
 
     private record LegacyAction(int slotId, ContainerInput type, int button, int count, int delay, String guiTitle,
                                 long sinceLastMs, String text, float yaw, float pitch) {}
@@ -104,13 +111,12 @@ public class Macros {
         public MacroAction {
             if (!kind.argumentType.isInstance(arguments)) throw new IllegalArgumentException("Invalid arguments for " + kind);
         }
-        public int waitTimeoutTicks() {
-            int ticks = switch (arguments) {
-                case GuiWait wait -> wait.timeoutTicks();
-                case TeleportWait wait -> wait.timeoutTicks();
-                default -> 0;
+        public MacroTime timeout() {
+            return switch (arguments) {
+                case GuiWait wait -> wait.timeout();
+                case TeleportWait wait -> wait.timeout();
+                default -> DEFAULT_WAIT_TIMEOUT;
             };
-            return ticks > 0 ? ticks : DEFAULT_WAIT_TIMEOUT_TICKS;
         }
 
         public int slotId() { return arguments instanceof Click click ? click.slot() : -1; }
@@ -118,7 +124,6 @@ public class Macros {
         public int button() { return arguments instanceof Click click ? click.button() : 0; }
         public int count() {
             return switch (arguments) {
-                case Duration duration -> duration.amount();
                 case TeleportWait wait -> wait.radius();
                 default -> 0;
             };
@@ -168,11 +173,15 @@ public class Macros {
         }
 
         public static MacroAction waitTicks(int ticks) {
-            return new MacroAction(ActionKind.WAIT_TICKS, new Duration(Math.max(0, ticks)), 0);
+            return waitFor(MacroTime.ticks(Math.max(0, ticks)));
+        }
+
+        public static MacroAction waitFor(MacroTime time) {
+            return new MacroAction(ActionKind.WAIT_TICKS, new Duration(time), 0);
         }
 
         public static MacroAction waitMs(int ms) {
-            return new MacroAction(ActionKind.WAIT_MS, new Duration(Math.max(0, ms)), 0);
+            return new MacroAction(ActionKind.WAIT_MS, new Duration(new MacroTime(Math.max(0, ms), MacroTime.Unit.MILLISECOND)), 0);
         }
 
         public static MacroAction look(float yaw, float pitch) {
@@ -204,7 +213,11 @@ public class Macros {
         }
 
         public static MacroAction waitForGui(String title, int timeoutTicks) {
-            return new MacroAction(ActionKind.WAIT_FOR_GUI, new GuiWait(title, Math.max(0, timeoutTicks)), 0);
+            return waitForGui(title, legacyTimeout(timeoutTicks));
+        }
+
+        public static MacroAction waitForGui(String title, MacroTime timeout) {
+            return new MacroAction(ActionKind.WAIT_FOR_GUI, new GuiWait(title, timeout), 0);
         }
 
         public static MacroAction waitForGuiClose() {
@@ -212,7 +225,11 @@ public class Macros {
         }
 
         public static MacroAction waitForGuiClose(int timeoutTicks) {
-            return new MacroAction(ActionKind.WAIT_FOR_GUI_CLOSE, new GuiWait(null, Math.max(0, timeoutTicks)), 0);
+            return waitForGuiClose(legacyTimeout(timeoutTicks));
+        }
+
+        public static MacroAction waitForGuiClose(MacroTime timeout) {
+            return new MacroAction(ActionKind.WAIT_FOR_GUI_CLOSE, new GuiWait(null, timeout), 0);
         }
 
         public static MacroAction waitForTeleport(int radius) {
@@ -220,7 +237,15 @@ public class Macros {
         }
 
         public static MacroAction waitForTeleport(int radius, int timeoutTicks) {
-            return new MacroAction(ActionKind.WAIT_FOR_TELEPORT, new TeleportWait(Math.max(0, radius), Math.max(0, timeoutTicks)), 0);
+            return waitForTeleport(radius, legacyTimeout(timeoutTicks));
+        }
+
+        public static MacroAction waitForTeleport(int radius, MacroTime timeout) {
+            return new MacroAction(ActionKind.WAIT_FOR_TELEPORT, new TeleportWait(Math.max(0, radius), timeout), 0);
+        }
+
+        private static MacroTime legacyTimeout(int ticks) {
+            return ticks > 0 ? MacroTime.ticks(ticks) : DEFAULT_WAIT_TIMEOUT;
         }
 
         public MacroAction withSinceLastMs(long ms) {
@@ -614,9 +639,6 @@ public class Macros {
                 case SEND_CHAT, SEND_COMMAND, CONNECT -> {
                     if (action.text() == null || action.text().isBlank()) problems.add("Action " + i + " (" + action.kind().name().toLowerCase() + ") has no text.");
                 }
-                case WAIT_TICKS, WAIT_MS -> {
-                    if (action.count() < 0 && action.sinceLastMs() < 0) problems.add("Action " + i + " (wait) has negative duration.");
-                }
                 default -> {}
             }
         }
@@ -799,8 +821,20 @@ public class Macros {
     private static MacroAction decodeAction(Gson gson, JsonObject object, String kind, int version) {
         ActionKind action = kind == null ? ActionKind.CLICK : ActionKind.valueOf(kind);
         if (version < 2) return migrateAction(action, gson.fromJson(object, LegacyAction.class));
-        Arguments arguments = gson.fromJson(object.get("arguments"), action.argumentType);
         long delay = object.has("sinceLastMs") ? object.get("sinceLastMs").getAsLong() : 0;
+        JsonObject data = object.getAsJsonObject("arguments");
+        if (version == 2) {
+            MacroAction migrated = switch (action) {
+                case WAIT_TICKS -> MacroAction.waitTicks(data.get("amount").getAsInt());
+                case WAIT_MS -> MacroAction.waitMs(data.get("amount").getAsInt());
+                case WAIT_FOR_GUI -> MacroAction.waitForGui(data.has("title") ? data.get("title").getAsString() : null, data.get("timeoutTicks").getAsInt());
+                case WAIT_FOR_GUI_CLOSE -> MacroAction.waitForGuiClose(data.get("timeoutTicks").getAsInt());
+                case WAIT_FOR_TELEPORT -> MacroAction.waitForTeleport(data.get("radius").getAsInt(), data.get("timeoutTicks").getAsInt());
+                default -> null;
+            };
+            if (migrated != null) return migrated.withSinceLastMs(delay);
+        }
+        Arguments arguments = gson.fromJson(data, action.argumentType);
         return new MacroAction(action, arguments, delay);
     }
 

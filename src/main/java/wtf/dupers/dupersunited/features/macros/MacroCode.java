@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static wtf.dupers.dupersunited.features.macros.Macros.DEFAULT_WAIT_TIMEOUT_TICKS;
+import static wtf.dupers.dupersunited.features.macros.Macros.DEFAULT_WAIT_TIMEOUT;
 
 public final class MacroCode {
     public record Diagnostic(int line, String message) {}
@@ -24,15 +24,21 @@ public final class MacroCode {
     }
 
     public static final List<ActionKind> ACTIONS = Arrays.stream(ActionKind.values())
+        .filter(action -> action != ActionKind.WAIT_MS)
         .sorted(Comparator.comparing(action -> action.keyword)).toList();
     private static final Map<String, ActionKind> ACTION_BY_NAME = ACTIONS.stream()
         .collect(Collectors.toUnmodifiableMap(action -> action.keyword, Function.identity()));
 
-    public static ActionKind action(String keyword) {
-        return ACTION_BY_NAME.get(keyword);
+    public static ActionKind actionForLine(String line) {
+        String[] words = line.toLowerCase(Locale.ROOT).split("\\s+", 4);
+        if (words.length >= 3 && words[0].equals("wait") && words[1].equals("for")) {
+            return ACTION_BY_NAME.get("wait for " + words[2]);
+        }
+        return ACTION_BY_NAME.get(words[0]);
     }
 
     private record Word(String text, boolean quoted) {}
+    private record ParsedTime(MacroTime time, int end) {}
 
     private MacroCode() {}
 
@@ -63,6 +69,10 @@ public final class MacroCode {
     }
 
     public static Result parse(String text) {
+        return parse(text, false);
+    }
+
+    private static Result parse(String text, boolean legacy) {
         List<Macros.MacroAction> actions = new ArrayList<>();
         List<Integer> actionLines = new ArrayList<>();
         List<Diagnostic> errors = new ArrayList<>();
@@ -81,15 +91,14 @@ public final class MacroCode {
                         delay = Long.parseLong(line.substring(1, end));
                         if (delay <= 0) throw new NumberFormatException();
                     } catch (NumberFormatException e) {
-                        throw new IllegalArgumentException("Use @<positive milliseconds> before an action, e.g. @250 wait 5");
+                        throw new IllegalArgumentException("Use @<positive milliseconds> before an action, e.g. @250 wait 5 ticks");
                     }
                     line = line.substring(end).stripLeading();
                 }
-                actions.add(parseLine(line).withSinceLastMs(delay));
+                actions.add(parseLine(line, legacy).withSinceLastMs(delay));
                 actionLines.add(i + 1);
             } catch (IllegalArgumentException e) {
-                String name = line.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-                ActionKind action = action(name);
+                ActionKind action = actionForLine(line);
                 String example = action == null ? "" : " | Example: " + action.example;
                 errors.add(new Diagnostic(i + 1, e.getMessage() + example));
             }
@@ -97,15 +106,34 @@ public final class MacroCode {
         return new Result(actions, actionLines, errors);
     }
 
-    private static Macros.MacroAction parseLine(String line) {
+    private static Macros.MacroAction parseLine(String line, boolean legacy) {
         List<Word> t = splitLine(line);
         String kind = t.get(0).text().toLowerCase(Locale.ROOT);
-        ActionKind action = action(kind);
+        ActionKind action = ACTION_BY_NAME.get(kind);
+        if (kind.equals("wait") && t.size() > 1 && !t.get(1).quoted() && t.get(1).text().equalsIgnoreCase("for")) {
+            if (t.size() < 3 || t.get(2).quoted()) throw new IllegalArgumentException("Expected gui, gui-close, or teleport after wait for");
+            kind = "wait for " + t.get(2).text().toLowerCase(Locale.ROOT);
+            action = ACTION_BY_NAME.get(kind);
+            if (action == null) throw new IllegalArgumentException("Unknown wait provider: " + t.get(2).text());
+            t = t.subList(2, t.size());
+        }
+        if (action == null && legacy) {
+            action = switch (kind) {
+                case "waitms" -> ActionKind.WAIT_MS;
+                case "waitforgui" -> ActionKind.WAIT_FOR_GUI;
+                case "waitforguiclose" -> ActionKind.WAIT_FOR_GUI_CLOSE;
+                case "waitforteleport" -> ActionKind.WAIT_FOR_TELEPORT;
+                default -> null;
+            };
+        }
+        if (action == null && kind.equals(ActionKind.WAIT_MS.keyword)) {
+            throw new IllegalArgumentException("Use wait with an explicit unit, e.g. wait 5 ticks or wait 250 ms");
+        }
         if (action == null) throw new IllegalArgumentException("unknown action: " + kind);
         int maxArgs = switch (action) {
             case SAVE_GUI, RESTORE_GUI, CLOSE_GUI, USE_ITEM, ATTACK, RESUME_PACKETS -> 0;
-            case WAIT_TICKS, WAIT_MS, WAIT_FOR_GUI_CLOSE -> 1;
-            case LOOK, WAIT_FOR_TELEPORT -> 2;
+            case WAIT_MS -> 1;
+            case LOOK -> 2;
             case CLICK -> 3;
             default -> Integer.MAX_VALUE;
         };
@@ -133,7 +161,11 @@ public final class MacroCode {
                 if (t.size() > index) button = intArg(t, index, "button");
                 yield Macros.MacroAction.click(slot, type, button);
             }
-            case WAIT_TICKS -> Macros.MacroAction.waitTicks(nonNegativeInt(t, 1, "ticks"));
+            case WAIT_TICKS -> {
+                ParsedTime time = duration(t, 1, false, legacy);
+                requireEnd(t, time.end());
+                yield Macros.MacroAction.waitFor(time.time());
+            }
             case WAIT_MS -> Macros.MacroAction.waitMs(nonNegativeInt(t, 1, "ms"));
             case SEND_CHAT -> Macros.MacroAction.sendChat(requiredText(t, "message"));
             case SEND_COMMAND -> {
@@ -152,30 +184,85 @@ public final class MacroCode {
             case PAUSE_PACKETS -> Macros.MacroAction.pausePackets(t.size() > 1 ? join(t, 1) : null);
             case RESUME_PACKETS -> Macros.MacroAction.resumePackets(null);
             case WAIT_FOR_GUI -> {
-                int index = 1;
-                int timeout = DEFAULT_WAIT_TIMEOUT_TICKS;
-                if (t.size() > index && isInt(t.get(index))) {
-                    timeout = positiveInt(t, index, "timeout");
-                    index++;
+                int or = timeoutSeparator(t);
+                if (or >= 0 && (!legacy || or == 1 || t.get(1).quoted() || or + 1 < t.size() && isNumber(t.get(or + 1)))) {
+                    String title = or > 1 ? join(t.subList(0, or), 1) : null;
+                    yield Macros.MacroAction.waitForGui(title, trailingTimeout(t, or));
                 }
+                ParsedTime timeout = t.size() > 1 && isNumber(t.get(1))
+                    ? duration(t, 1, true, legacy) : new ParsedTime(DEFAULT_WAIT_TIMEOUT, 1);
+                int index = timeout.end();
                 String title = t.size() > index ? join(t, index) : null;
-                yield Macros.MacroAction.waitForGui(title, timeout);
+                yield Macros.MacroAction.waitForGui(title, timeout.time());
             }
             case WAIT_FOR_GUI_CLOSE -> {
-                int timeout = t.size() > 1 ? positiveInt(t, 1, "timeout") : DEFAULT_WAIT_TIMEOUT_TICKS;
-                yield Macros.MacroAction.waitForGuiClose(timeout);
+                int or = timeoutSeparator(t);
+                if (or >= 0) {
+                    requireEnd(t.subList(0, or), 1);
+                    yield Macros.MacroAction.waitForGuiClose(trailingTimeout(t, or));
+                }
+                ParsedTime timeout = t.size() > 1 ? duration(t, 1, true, legacy) : new ParsedTime(DEFAULT_WAIT_TIMEOUT, 1);
+                requireEnd(t, timeout.end());
+                yield Macros.MacroAction.waitForGuiClose(timeout.time());
             }
             case WAIT_FOR_TELEPORT -> {
-                int index = 1;
-                int timeout = DEFAULT_WAIT_TIMEOUT_TICKS;
-                if (t.size() > index && isInt(t.get(index))) {
-                    timeout = positiveInt(t, index, "timeout");
-                    index++;
+                int or = timeoutSeparator(t);
+                if (or >= 0) {
+                    requireEnd(t.subList(0, or), 2);
+                    int radius = or == 2 ? nonNegativeInt(t, 1, "radius") : 0;
+                    yield Macros.MacroAction.waitForTeleport(radius, trailingTimeout(t, or));
                 }
+                ParsedTime timeout = t.size() > 1 ? duration(t, 1, true, legacy) : new ParsedTime(DEFAULT_WAIT_TIMEOUT, 1);
+                int index = timeout.end();
                 int radius = t.size() > index ? nonNegativeInt(t, index, "radius") : 0;
-                yield Macros.MacroAction.waitForTeleport(radius, timeout);
+                requireEnd(t, Math.min(t.size(), index + 1));
+                yield Macros.MacroAction.waitForTeleport(radius, timeout.time());
             }
         };
+    }
+
+    private static int timeoutSeparator(List<Word> words) {
+        for (int i = 1; i < words.size(); i++) {
+            Word word = words.get(i);
+            if (!word.quoted() && word.text().equalsIgnoreCase("or")) return i;
+        }
+        return -1;
+    }
+
+    private static MacroTime trailingTimeout(List<Word> words, int separator) {
+        ParsedTime timeout = duration(words, separator + 1, true, false);
+        requireEnd(words, timeout.end());
+        return timeout.time();
+    }
+
+    private static void requireEnd(List<Word> words, int index) {
+        if (index < words.size()) throw new IllegalArgumentException("Unexpected argument: " + words.get(index).text());
+    }
+
+    private static boolean isNumber(Word word) {
+        return !word.quoted() && word.text().matches("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)");
+    }
+
+    private static ParsedTime duration(List<Word> words, int index, boolean timeout, boolean legacy) {
+        if (index >= words.size() || !isNumber(words.get(index))) throw new IllegalArgumentException("Expected a duration, e.g. 2 seconds");
+        double amount = Double.parseDouble(words.get(index++).text());
+        if (timeout && amount <= 0) throw new IllegalArgumentException("Timeout must be positive");
+        boolean minecraft = index < words.size() && !words.get(index).quoted()
+            && words.get(index).text().equalsIgnoreCase("minecraft");
+        if (minecraft) index++;
+        if (index < words.size() && !words.get(index).quoted()) {
+            String unit = words.get(index).text().toLowerCase(Locale.ROOT);
+            if (unit.equals("ms")) unit = "millisecond";
+            for (var candidate : MacroTime.Unit.values()) {
+                if (candidate != MacroTime.Unit.TICK && candidate.gameTime != minecraft) continue;
+                if (unit.equals(candidate.name) || unit.equals(candidate.name + "s")) {
+                    return new ParsedTime(new MacroTime(amount, candidate), index + 1);
+                }
+            }
+        }
+        if (minecraft) throw new IllegalArgumentException("Expected Minecraft ticks, seconds, minutes, hours, or days");
+        if (!legacy) throw new IllegalArgumentException("Specify a time unit, e.g. ticks or seconds");
+        return new ParsedTime(new MacroTime(amount, MacroTime.Unit.TICK), index);
     }
 
     private static String requiredText(List<Word> words, String name) {
@@ -201,36 +288,47 @@ public final class MacroCode {
 
     public static String restoreDraft(String source, List<Macros.MacroAction> actions) {
         if (source == null) return format(actions);
-        Result parsed = parse(source);
+        Result strict = parse(source);
+        Result parsed = strict.ok() ? strict : parse(source, true);
         if (!parsed.ok() || parsed.actions().size() != actions.size()) return format(actions);
+        var legacyLines = strict.errors().stream().map(Diagnostic::line).collect(Collectors.toSet());
         String[] lines = source.split("\\R", -1);
         for (int i = 0; i < actions.size(); i++) {
             var saved = actions.get(i);
             var shown = parsed.actions().get(i);
             if (!toLine(saved).equals(toLine(shown))) return format(actions);
-            if (saved.sinceLastMs() == shown.sinceLastMs()) continue;
-            if (shown.sinceLastMs() != 0) return format(actions);
+            if (saved.sinceLastMs() != shown.sinceLastMs() && shown.sinceLastMs() != 0) return format(actions);
             int line = parsed.lines().get(i) - 1;
-            lines[line] = "@" + saved.sinceLastMs() + " " + lines[line];
+            if (legacyLines.contains(line + 1)) {
+                int comment = commentStartAt(lines[line], 0);
+                String suffix = comment < 0 ? "" : " " + lines[line].substring(comment);
+                lines[line] = format(List.of(saved)).stripTrailing() + suffix;
+            } else if (saved.sinceLastMs() != shown.sinceLastMs() && saved.sinceLastMs() > 0) {
+                lines[line] = "@" + saved.sinceLastMs() + " " + lines[line];
+            }
         }
         return String.join("\n", lines);
     }
 
-    private static String toLine(Macros.MacroAction action) {
-        return action.kind().keyword + switch (action.kind()) {
+    static String toLine(Macros.MacroAction action) {
+        String keyword = action.kind() == ActionKind.WAIT_MS ? ActionKind.WAIT_TICKS.keyword : action.kind().keyword;
+        return keyword + switch (action.kind()) {
             case CLICK -> " " + action.slotId() + " " + action.type().name().toLowerCase(Locale.ROOT) + " " + action.button();
             case PAUSE_PACKETS -> blank(action.guiTitle()) ? "" : " " + quote(action.guiTitle());
             case RESUME_PACKETS, SAVE_GUI, RESTORE_GUI, USE_ITEM, ATTACK, CLOSE_GUI -> "";
             case SEND_CHAT, SEND_COMMAND, CONNECT -> " " + quote(action.text());
-            case WAIT_TICKS, WAIT_MS -> " " + action.count();
+            case WAIT_TICKS -> " " + ((Macros.Duration) action.arguments()).time();
+            case WAIT_MS -> " " + MacroManager.msToTicks((long) ((Macros.Duration) action.arguments()).time().amount()) + " ticks";
             case LOOK -> " " + action.yaw() + " " + action.pitch();
             case DISCONNECT -> blank(action.text()) ? "" : " " + quote(action.text());
-            case WAIT_FOR_GUI -> (action.waitTimeoutTicks() != DEFAULT_WAIT_TIMEOUT_TICKS ? " " + action.waitTimeoutTicks() : "")
-                + (blank(action.text()) ? "" : " " + quote(action.text()));
-            case WAIT_FOR_GUI_CLOSE -> action.waitTimeoutTicks() != DEFAULT_WAIT_TIMEOUT_TICKS ? " " + action.waitTimeoutTicks() : "";
-            case WAIT_FOR_TELEPORT -> action.count() > 0 ? " " + action.waitTimeoutTicks() + " " + action.count()
-                : (action.waitTimeoutTicks() != DEFAULT_WAIT_TIMEOUT_TICKS ? " " + action.waitTimeoutTicks() : "");
+            case WAIT_FOR_GUI -> (blank(action.text()) ? "" : " " + quote(action.text())) + formatTimeout(action);
+            case WAIT_FOR_GUI_CLOSE -> formatTimeout(action);
+            case WAIT_FOR_TELEPORT -> action.count() > 0 ? " " + action.count() + " or " + action.timeout() : formatTimeout(action);
         };
+    }
+
+    private static String formatTimeout(Macros.MacroAction action) {
+        return action.timeout().equals(DEFAULT_WAIT_TIMEOUT) ? "" : " or " + action.timeout();
     }
 
     private static List<Word> splitLine(String line) {
@@ -284,12 +382,6 @@ public final class MacroCode {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("bad " + name + ": " + tokens.get(index).text());
         }
-    }
-
-    private static int positiveInt(List<Word> tokens, int index, String name) {
-        int value = intArg(tokens, index, name);
-        if (value <= 0) throw new IllegalArgumentException(name + " must be positive");
-        return value;
     }
 
     private static float floatArg(List<Word> tokens, int index, String name) {
