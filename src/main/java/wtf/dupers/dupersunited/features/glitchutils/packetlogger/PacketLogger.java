@@ -88,8 +88,7 @@ public final class PacketLogger {
     }
 
     public static synchronized boolean setAllTypesEnabled() {
-        loadCatalog();
-        boolean enable = packetTypes.values().stream().noneMatch(Boolean::booleanValue);
+        boolean enable = !allTypesEnabled();
         packetTypes.replaceAll((_, _) -> enable);
         return enable;
     }

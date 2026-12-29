@@ -46,9 +46,14 @@ public class PacketLoggerScreen extends DuScreen {
         super(Component.literal("Packet Logger"), parent, null);
         search = new EditBox(font, 0, 0, 180, 18, Component.literal("Search packets"));
         search.setMaxLength(128);
-        search.setResponder(_ -> refreshLists());
+        search.setHint(Component.literal("Find a type"));
+        search.setResponder(_ -> {
+            typeScroll = 0;
+            refreshLists();
+        });
         historySearch = new EditBox(font, 0, 0, 180, 18, Component.literal("Search history"));
         historySearch.setMaxLength(128);
+        historySearch.setHint(Component.literal("Search log"));
         historySearch.setResponder(_ -> {
             entryScroll = 0;
             refreshLists();
@@ -219,33 +224,32 @@ public class PacketLoggerScreen extends DuScreen {
         PacketLoggerModule module = MainClient.MODULE_MANAGER.getModule(PacketLoggerModule.class);
 
         g.centeredText(font, Component.literal("Packet Logger").withStyle(ChatFormatting.BOLD), width / 2, 8, Theme.secondary);
-        drawControl(g, directionButton(), new String[]{compactLayout() ? "DIR ALL" : "DIR: ALL",
-            compactLayout() ? "DIR OUT" : "DIR: OUT", compactLayout() ? "DIR IN" : "DIR: IN"}[directionFilter],
+        drawControl(g, directionButton(), new String[]{"All traffic", "Outgoing", "Incoming"}[directionFilter],
             Theme.info, mouseX, mouseY);
-        String captureLabel = module == null || !module.isEnabled() ? "CAPTURE"
-            : PacketLogger.isCapturing() ? compactLayout() ? "CAP LIVE" : "CAP: LIVE"
-            : compactLayout() ? "CAP PAUSE" : "CAP: PAUSED";
+        String captureLabel = module == null || !module.isEnabled() ? "Start capture"
+            : PacketLogger.isCapturing() ? "Pause capture" : "Resume";
         int captureColor = module == null || !module.isEnabled() ? Theme.muted
             : PacketLogger.isCapturing() ? Theme.warn : Theme.good;
         drawControl(g, captureButton(), captureLabel, captureColor, mouseX, mouseY);
-        drawControl(g, clearButton(), compactLayout() ? "CLEAR" : "CLEAR LOG", Theme.bad, mouseX, mouseY);
+        drawControl(g, clearButton(), "Clear log", Theme.bad, mouseX, mouseY);
         boolean enablingTypes = !PacketLogger.allTypesEnabled();
-        drawControl(g, allTypesButton(), compactLayout() ? enablingTypes ? "ENABLE" : "DISABLE"
-            : enablingTypes ? "ENABLE ALL" : "DISABLE ALL", enablingTypes ? Theme.good : Theme.bad, mouseX, mouseY);
-        drawControl(g, spammyButton(), compactLayout() ? "MUTE" : "MUTE SPAMMY", Theme.warn, mouseX, mouseY);
+        drawControl(g, allTypesButton(), enablingTypes ? "Enable all" : "Disable all",
+            enablingTypes ? Theme.good : Theme.bad, mouseX, mouseY);
+        drawControl(g, spammyButton(), "Mute noise", Theme.warn, mouseX, mouseY);
         drawControl(g, viewButton(), compactLayout()
-            ? new String[]{"VIEW ALL", "VIEW ON", "VIEW OFF"}[typeView]
-            : new String[]{"VIEW: ALL", "VIEW: ENABLED", "VIEW: DISABLED"}[typeView], Theme.secondary, mouseX, mouseY);
-        drawControl(g, moduleButton(), compactLayout()
-            ? module != null && module.isEnabled() ? "ON" : "OFF"
-            : module != null && module.isEnabled() ? "MODULE: ON" : "MODULE: OFF",
+            ? new String[]{"All types", "On types", "Off types"}[typeView]
+            : new String[]{"All types", "Enabled types", "Disabled types"}[typeView], Theme.secondary, mouseX, mouseY);
+        drawControl(g, moduleButton(), module != null && module.isEnabled() ? "Logger on" : "Logger off",
             module != null && module.isEnabled() ? Theme.good : Theme.muted, mouseX, mouseY);
         UiBox(g, left, top, leftWidth, bottom - top);
         UiBox(g, rightX, top, rightWidth, bottom - top);
-        g.text(font, Component.literal("PACKET TYPES").withStyle(ChatFormatting.BOLD), left + 8, top + 7, Theme.primary);
-        g.text(font, Component.literal("LIVE FEED  " + shownEntries.size() + "/4000").withStyle(ChatFormatting.BOLD), rightX + 8, top + 7, Theme.primary);
+        g.text(font, font.width("Packet types (click to toggle)") <= leftWidth - 16
+            ? "Packet types (click to toggle)" : "Packet types", left + 8, top + 7, Theme.primary);
+        String status = module == null || !module.isEnabled() ? "Off" : PacketLogger.isCapturing() ? "Live" : "Paused";
+        g.text(font, status + " | " + shownEntries.size() + " matching", rightX + 8, top + 7, Theme.primary);
 
         int typeStart = top + 22;
+        if (shownTypes.isEmpty()) g.text(font, "No matching types", left + 8, typeStart + 3, Theme.muted);
         int visibleTypes = Math.max(1, (bottom - top - 24) / ROW_H);
         for (int i = 0; i < visibleTypes && i + typeScroll < shownTypes.size(); i++) {
             Map.Entry<Class<?>, Boolean> entry = shownTypes.get(i + typeScroll);
@@ -259,6 +263,11 @@ public class PacketLoggerScreen extends DuScreen {
         }
 
         int entryStart = top + 44;
+        if (shownRows.isEmpty()) {
+            String message = "Off".equals(status) ? "Start capture to log packets."
+                : "Paused".equals(status) ? "Resume capture to log packets." : "No packets match this view yet.";
+            g.text(font, font.plainSubstrByWidth(message, rightWidth - 16), rightX + 8, entryStart + 3, Theme.muted);
+        }
         int visibleEntries = Math.max(1, (bottom - entryStart - 4) / ROW_H);
         for (int i = 0; i < visibleEntries && i + entryScroll < shownRows.size(); i++) {
             LogRow logRow = shownRows.get(shownRows.size() - 1 - (i + entryScroll));
@@ -283,12 +292,12 @@ public class PacketLoggerScreen extends DuScreen {
         g.text(font, selected == null ? "DETAILS" : selected.packetName(), left + 8, bottom + 12, Theme.secondary);
         if (selected != null) {
             Rect[] buttons = detailButtons(selected.isReplayable());
-            drawControl(g, buttons[0], compactLayout() ? "INFO" : "INSPECT", Theme.text, mouseX, mouseY);
-            drawControl(g, buttons[1], "COPY", Theme.info, mouseX, mouseY);
-            drawControl(g, buttons[2], compactLayout() ? "JSON" : "EXPORT JSON", Theme.good, mouseX, mouseY);
+            drawControl(g, buttons[0], "Inspect", Theme.text, mouseX, mouseY);
+            drawControl(g, buttons[1], "Copy", Theme.info, mouseX, mouseY);
+            drawControl(g, buttons[2], "Export log", Theme.good, mouseX, mouseY);
             if (buttons[3] != null) drawControl(g, buttons[3], "REPLAY", Theme.warn, mouseX, mouseY);
         } else {
-            drawControl(g, exportButton(), compactLayout() ? "JSON" : "EXPORT JSON", Theme.good, mouseX, mouseY);
+            drawControl(g, exportButton(), "Export log", Theme.good, mouseX, mouseY);
         }
         int detailY = bottom + 31;
         for (String line : details.split("\\R")) {
@@ -326,7 +335,7 @@ public class PacketLoggerScreen extends DuScreen {
         g.fill(x, y, x + w, y + h, hovered ? Theme.header : Theme.surface);
         g.fill(x, y, x + w, y + 2, color);
         g.fill(x, y + h - 1, x + w, y + h, Theme.border);
-        g.centeredText(font, Component.literal(label), x + w / 2, y + (h - 8) / 2, color);
+        g.centeredText(font, Component.literal(font.plainSubstrByWidth(label, w - 6)), x + w / 2, y + (h - 8) / 2, color);
     }
 
     private void drawControl(GuiGraphicsExtractor g, Rect rect, String label, int color, int mx, int my) {
@@ -353,6 +362,7 @@ public class PacketLoggerScreen extends DuScreen {
     @Override
     public boolean mouseClicked(@NonNull MouseButtonEvent click, boolean doubled) {
         if (super.mouseClicked(click, doubled)) return true;
+        if (click.button() != 0) return false;
         int mx = (int) click.x();
         int my = (int) click.y();
         int left = 12;
@@ -371,8 +381,10 @@ public class PacketLoggerScreen extends DuScreen {
         }
         if (contains(captureButton(), mx, my)) {
             PacketLoggerModule module = MainClient.MODULE_MANAGER.getModule(PacketLoggerModule.class);
-            if (module == null || !module.isEnabled()) {
-                showBanner("You don't have this module currently enabled!", false);
+            if (module == null) return true;
+            if (!module.isEnabled()) {
+                module.setEnabled(true);
+                showBanner("Packet capture started.", true);
             } else {
                 PacketLogger.setCapturing(!PacketLogger.isCapturing());
                 showBanner(PacketLogger.isCapturing() ? "Packet capture resumed." : "Packet capture paused.", true);
@@ -389,13 +401,13 @@ public class PacketLoggerScreen extends DuScreen {
         }
         if (contains(allTypesButton(), mx, my)) {
             boolean enabled = PacketLogger.setAllTypesEnabled();
-            showBanner(enabled ? "Enabled every packets for logging." : "Disabled every packets for logging.", true);
+            showBanner(enabled ? "Enabled all packet types." : "Disabled all packet types.", true);
             refreshLists();
             return true;
         }
         if (contains(spammyButton(), mx, my)) {
             PacketLogger.disableSpammyTypes();
-            showBanner("Disabling certain packets from logging, which spam a lot", true);
+            showBanner("Muted high-volume packet types.", true);
             refreshLists();
             return true;
         }
