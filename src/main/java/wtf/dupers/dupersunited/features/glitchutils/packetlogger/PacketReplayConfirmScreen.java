@@ -45,7 +45,7 @@ public class PacketReplayConfirmScreen extends DuScreen {
         try {
             count = Integer.parseInt(countInput.getValue());
         } catch (NumberFormatException e) {
-            error = "Please put in a number, 1 to 5000  .";
+            error = "Please put in a number, 1 to 5000.";
             return;
         }
         if (count < 1 || count > 5000) {
