@@ -33,6 +33,7 @@ import wtf.dupers.dupersunited.modules.ModuleManager;
 import wtf.dupers.dupersunited.modules.exploit.AnySignModule;
 import wtf.dupers.dupersunited.modules.exploit.AutoSignModule;
 import wtf.dupers.dupersunited.modules.exploit.BookBotModule;
+import wtf.dupers.dupersunited.modules.exploit.SoftCloseDupeModule;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -70,6 +71,7 @@ public class MainClient implements ModInitializer {
             new WatermarkModule(),
             new HidePlayersModule(),
             new AnySignModule(),
+            new SoftCloseDupeModule(),
             new AutoSignModule(),
             new NickModule(),
             new GuiUtilsModule(),
