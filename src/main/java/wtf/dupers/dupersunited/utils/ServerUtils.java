@@ -75,7 +75,9 @@ public class ServerUtils {
             return false;
         }
 
-        return serverInfo.ip.toLowerCase(Locale.ROOT).contains("donutsmp.net");
+        String address = serverInfo.ip.toLowerCase(Locale.ROOT).split(":", 2)[0];
+        return address.equals("donutsmp.net") || address.endsWith(".donutsmp.net")
+                || address.equals("donutsmp.com") || address.endsWith(".donutsmp.com");
     }
 
 }
