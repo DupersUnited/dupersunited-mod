@@ -1,6 +1,7 @@
 package wtf.dupers.dupersunited.features.macros;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -261,16 +262,14 @@ public class MacroManager {
                 SaveGuiManager.restoreGui();
                 advance();
             }
-            case SEND_CHAT -> {
-                if (mc.getConnection() != null && action.text() != null) {
-                    mc.getConnection().sendChat(action.text());
-                    logChatStep("chat " + action.text());
-                }
+            case SEND_CHAT, SEND_COMMAND -> {
+                String text = action.text();
+                boolean chat = action.kind() == Macros.ActionKind.SEND_CHAT;
+                if (chat && text != null) logChatStep("chat " + text);
                 advance();
-            }
-            case SEND_COMMAND -> {
-                if (mc.getConnection() != null && action.text() != null) {
-                    mc.getConnection().sendCommand(action.text());
+                if (mc.getConnection() != null && text != null) {
+                    String input = chat || text.startsWith(".") ? text : "/" + text;
+                    new ChatScreen("", false).handleChatInput(input, true);
                 }
                 advance();
             }
@@ -327,7 +326,6 @@ public class MacroManager {
                 String want = action.text();
                 if (want != null && !want.isBlank() && !screen.getTitle().getString().toLowerCase(Locale.ROOT).contains(want.toLowerCase(Locale.ROOT))) return;
                 MainCommand.sendMessage(Component.literal("Found new GUI, continuing macro."), true);
-                advance();
             }
             case WAIT_FOR_GUI_CLOSE -> {
                 if (!(mc.gui.screen() instanceof AbstractContainerScreen<?>)) {
