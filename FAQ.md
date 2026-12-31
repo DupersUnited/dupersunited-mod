@@ -73,8 +73,75 @@ you type. Hover over a marked line to see its error. In-game, **Run** saves the
 macro, closes the editor, and starts playback. Click an action in **Tips**
 to insert an example.
 
+Macro chat and commands use Minecraft's normal chat submission. For example,
+`say "Hello"` sends chat, `say "/help"` runs a slash command, and `say ".help"`
+lets Meteor handle the message if it is installed and configured to use `.`.
+
+### Conditional blocks
+
+Use `if <boolean expression> {` to open a block, `} else {` for an optional
+alternative, and `}` to close it. Put each action on its own line. Blocks can
+be nested, and expressions are evaluated during playback.
+
+```text
+if held item is "minecraft:stick" {
+    if not gui title is "Large Chest" {
+        say "The chest isn't open."
+    }
+} else {
+    say "I'm not holding a stick."
+}
+```
+
+Boolean expressions include `true`, `false`, `held item is "<item-id>"`, and
+`gui title is [not] "<title>"`. Prefix an expression with `not` to negate it.
+`held item` returns the main-hand item ID, or blank when empty. Use
+`held item is blank` to check for an empty hand. GUI titles are compared case-insensitively.
+
+Use `and`, `or`, and parentheses to combine expressions (`not` binds first,
+then `and`, then `or`). `wait until` uses the same expressions as `if`, with
+an optional `within <duration>` timeout (600 ticks by default).
+
+```text
+wait until gui is closed within 5 seconds
+set {roll} to random 1 to 6
+repeat 3 times {
+    if inventory contains "minecraft:stick" and (loop index is {roll} or amount of "minecraft:stick" in inventory is at least 2) {
+        notify "Ready."
+    } else {
+        notify "Waiting for my turn."
+    }
+    wait 2 ticks
+}
+stop "Demo complete."
+```
+
+`gui is open` and `gui is closed` check whether any screen is open. Inventory
+expressions count the hotbar and main inventory. `repeat` accepts 0–1000
+iterations, and `loop index` starts at 1 for the innermost loop. `random` picks
+an integer including both endpoints; `set` stores the result for the current
+run. `notify` shows a local message, and `stop` ends the macro with an optional
+local reason.
+
+Inside a `repeat`, `break` exits the innermost loop and `continue` skips the
+rest of its current iteration. Both work inside nested `if` blocks.
+
+More expressions for `if` and `wait until`:
+
+- `item in slot 13 is "minecraft:paper"` and `slot 13 is empty` inspect the
+  current container. An unavailable slot matches neither expression.
+- `gui title contains "Storage"` matches part of the title, ignoring case.
+  `set {title} to gui title` stores the title as text (empty if no screen is open).
+- `selected hotbar slot` is zero-based. `health` is measured in health points
+  (two per heart), `hunger` in food points, and `is on ground` is a boolean.
+- Use `{title} is set` to check whether a variable has been assigned.
+  Numbers support `is at least`, `is at most`, `is greater than`, and `is less than`.
+- `notify "Found %{count}% sticks in %gui title%."` inserts values only into
+  local messages. Use `%%` for a literal percent sign.
+
 ### Macro timing
 
+- `halt` and `sleep` are aliases for a duration-based `wait`.
 - Durations require an explicit unit. `wait 20 ticks` and
   `wait 20 minecraft ticks` both wait 20 game ticks.
 - `wait 2 seconds` and `wait 2 minutes` use real elapsed time. You can use
@@ -86,11 +153,9 @@ to insert an example.
   `wait for gui "Large Chest" or 3 seconds`, `wait for gui-close or 1 minecraft hour`,
   or `wait for teleport or 5 seconds`.
   Unspecified timeouts still default to 600 ticks.
-- `@250` at the start of a line is a 250 ms delay captured during recording,
-  rounded up to game ticks. It can be edited or removed. On a wait line, both
-  the recorded delay and the wait must have elapsed. When editing older macros,
-  `waitms 250` becomes `wait 5 ticks` to preserve playback timing. Use
-  `wait 250 ms` for real time.
+- Recorded delays appear as standalone `wait` lines. The editor converts old
+  delay prefixes automatically when opening a saved macro. Legacy `waitms 250`
+  becomes `wait 5 ticks`. Use `wait 250 ms` for real time.
 - Pausing playback freezes its timers. Stepping lets the current action finish,
   then pauses again. An explicit GUI or teleport wait that times out stops
   playback and reports its location. Leaving the world also stops playback.
