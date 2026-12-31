@@ -42,6 +42,10 @@ public record MacroTime(double amount, Unit unit) {
         return (unit.gameTime ? ticks : nanos) >= Math.ceil(amount * unit.scale);
     }
 
+    boolean usesGameTime() {
+        return unit.gameTime;
+    }
+
     @Override
     public String toString() {
         String number = BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString();

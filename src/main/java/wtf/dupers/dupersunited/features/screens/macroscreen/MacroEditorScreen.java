@@ -280,11 +280,11 @@ public class MacroEditorScreen extends Screen {
             hint = "Comment";
             return;
         }
-        String typed = info.before().stripLeading().replaceFirst("^@\\d+\\s+", "");
+        String typed = info.before().stripLeading();
         String prefix = typed.toLowerCase(Locale.ROOT);
 
         if (!typed.isEmpty()) {
-            suggestions = MacroCode.ACTIONS.stream().map(action -> action.keyword)
+            suggestions = MacroCode.COMPLETIONS.stream()
                 .filter(name -> name.startsWith(prefix) && !name.equals(prefix))
                 .limit(8)
                 .toList();
@@ -292,7 +292,7 @@ public class MacroEditorScreen extends Screen {
             suggestions = List.of();
         }
 
-        String trimmed = info.line().strip().replaceFirst("^@\\d+\\s+", "");
+        String trimmed = info.line().strip();
         var action = MacroCode.actionForLine(trimmed);
         if (trimmed.isEmpty()) {
             hint = "Type an action name, pressing tab will complete it.";
@@ -309,7 +309,7 @@ public class MacroEditorScreen extends Screen {
         if (field == null) return;
 
         LineInfo info = currentLine(field);
-        String before = info.before().stripLeading().replaceFirst("^@\\d+\\s+", "");
+        String before = info.before().stripLeading();
         int leading = info.before().length() - before.length();
         int tokenStart = info.lineStart() + leading;
         String completion = suggestions.get(0);
@@ -332,7 +332,7 @@ public class MacroEditorScreen extends Screen {
         Ui.box(graphics, x - 8, 8, w + 16, height - 16);
         Ui.header(graphics, x - 7, 9, w + 14, 20);
         graphics.text(font, getTitle(), x, 15, Theme.text);
-        String syntax = font.plainSubstrByWidth("@250 = recorded delay  |  # comment", Math.max(0, w - font.width(getTitle()) - 8));
+        String syntax = font.plainSubstrByWidth("# comment", Math.max(0, w - font.width(getTitle()) - 8));
         graphics.text(font, syntax, x + w - font.width(syntax), 15, Theme.dim, false);
         graphics.text(font, "Name", x, 40, Theme.soft, false);
 

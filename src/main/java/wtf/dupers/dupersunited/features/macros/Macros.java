@@ -30,7 +30,7 @@ public class Macros {
     private static Macros instance;
     private final Logger LOGGER = LoggerFactory.getLogger("Macros");
 
-    public static final int MACRO_VERSION = 3;
+    public static final int MACRO_VERSION = 7;
     public static final Keybind RECORD_KEYBIND = new Keybind("Start Recording", GLFW.GLFW_KEY_UNKNOWN) {
         private long lastRecordTime;
 
@@ -59,19 +59,29 @@ public class Macros {
         RESUME_PACKETS("resume", "", "Resume GUI packets", "", Gui.class),
         SAVE_GUI("savegui", "", "Save the open GUI", "", NoArguments.class),
         RESTORE_GUI("restoregui", "", "Restore the saved GUI", "", NoArguments.class),
-        SEND_CHAT("chat", "<text>", "Send a chat message", "\"Hello!\"", Text.class),
-        SEND_COMMAND("command", "<command>", "Run a command", "help", Text.class),
-        WAIT_TICKS("wait", "<number> [minecraft] <unit>", "Wait ticks, real time, or Minecraft time", "2 seconds", Duration.class),
+        SEND_CHAT("send", "<message>", "Send chat or run a /command (also: say)", "\"Hello!\"", Text.class),
+        SEND_COMMAND("command", "<command>", "Run a command (also: run command)", "\"/help\"", Text.class),
+        WAIT_TICKS("wait", "<number> [minecraft] <unit>", "Wait for a duration (also: halt, sleep)", "2 seconds", Duration.class),
         WAIT_MS("waitms", "<ms>", "Wait milliseconds, rounded up to game ticks", "500", Duration.class),
         LOOK("look", "<yaw> <pitch>", "Set rotation", "0 0", Rotation.class),
         USE_ITEM("use", "", "Use the held item", "", NoArguments.class),
         ATTACK("attack", "", "Attack what is under the crosshair", "", NoArguments.class),
         DISCONNECT("disconnect", "[reason]", "Disconnect from the server", "", Text.class),
         CONNECT("connect", "<address>", "Connect to a server", "localhost", Text.class),
-        CLOSE_GUI("closegui", "", "Close the current GUI", "", NoArguments.class),
+        CLOSE_GUI("close", "[the] [current] gui", "Close the current GUI", "gui", NoArguments.class),
         WAIT_FOR_GUI("wait for gui", "[title] [or <duration>]", "Wait for a new GUI to open", "\"Large Chest\" or 5 seconds", GuiWait.class),
         WAIT_FOR_GUI_CLOSE("wait for gui-close", "[or <duration>]", "Wait for the GUI to close", "or 5 seconds", GuiWait.class),
-        WAIT_FOR_TELEPORT("wait for teleport", "[radius] [or <duration>]", "Wait for a teleport", "or 5 seconds", TeleportWait.class);
+        WAIT_FOR_TELEPORT("wait for teleport", "[radius] [or <duration>]", "Wait for a teleport", "or 5 seconds", TeleportWait.class),
+        IF("if", "<boolean expression> {", "Run a block if the expression is true", "held item is \"minecraft:stick\" {\n    say \"Holding a stick\"\n}", Condition.class),
+        ELSE("} else {", "", "Run the alternative block", "", NoArguments.class),
+        END_IF("}", "", "End a block", "", NoArguments.class),
+        WAIT_UNTIL("wait until", "<expression> [within <duration>]", "Wait for an expression to become true", "gui is closed within 5 seconds", ExpressionWait.class),
+        REPEAT("repeat", "<count> times {", "Repeat a block up to 1000 times", "3 times {\n    notify \"Again\"\n}", Repeat.class),
+        SET_NUMBER("set", "<variable> to <value>", "Store a number or text for this run", "{roll} to random 1 to 6", Assignment.class),
+        NOTIFY("notify", "<text>", "Show a local message; %expression% inserts a value", "\"Selected slot: %selected hotbar slot%\"", Text.class),
+        STOP("stop", "[reason]", "Stop the current macro", "", Text.class),
+        BREAK("break", "", "Exit the innermost repeat block", "", NoArguments.class),
+        CONTINUE("continue", "", "Skip to the next iteration of the innermost repeat block", "", NoArguments.class);
 
         public final String keyword;
         public final String syntax;
@@ -88,7 +98,7 @@ public class Macros {
         }
     }
 
-    public sealed interface Arguments permits NoArguments, Click, Duration, Rotation, Text, Gui, GuiWait, TeleportWait {}
+    public sealed interface Arguments permits NoArguments, Click, Duration, Rotation, Text, Gui, GuiWait, TeleportWait, Condition, ExpressionWait, Repeat, Assignment {}
     public record NoArguments() implements Arguments {}
     public record Click(int slot, ContainerInput type, int button) implements Arguments {}
     public record Duration(MacroTime time) implements Arguments {
@@ -96,6 +106,33 @@ public class Macros {
     }
     public record Rotation(float yaw, float pitch) implements Arguments {}
     public record Text(String value) implements Arguments {}
+    public enum BooleanExpression { TRUE, FALSE, HOLDING, GUI_TITLE, EXPRESSION }
+    public record Condition(BooleanExpression expression, String operand, boolean negated) implements Arguments {
+        public Condition {
+            Objects.requireNonNull(expression, "Missing boolean expression");
+            if (expression == BooleanExpression.HOLDING || expression == BooleanExpression.GUI_TITLE) {
+                Objects.requireNonNull(operand, "Missing expression operand");
+            }
+            if (expression == BooleanExpression.EXPRESSION) MacroExpressions.bool(operand);
+        }
+    }
+    public record ExpressionWait(String expression, MacroTime timeout) implements Arguments {
+        public ExpressionWait {
+            MacroExpressions.bool(expression);
+            Objects.requireNonNull(timeout, "Missing timeout");
+        }
+    }
+    public record Repeat(int count) implements Arguments {
+        public Repeat {
+            if (count < 0 || count > 1000) throw new IllegalArgumentException("Repeat count must be between 0 and 1000");
+        }
+    }
+    public record Assignment(String name, String expression) implements Arguments {
+        public Assignment {
+            if (!MacroExpressions.isVariable(name)) throw new IllegalArgumentException("Use a variable name like {roll}");
+            MacroExpressions.value(expression);
+        }
+    }
     public record Gui(String title) implements Arguments {}
     public record GuiWait(String title, MacroTime timeout) implements Arguments {
         public GuiWait { Objects.requireNonNull(timeout, "Missing timeout"); }
@@ -114,6 +151,7 @@ public class Macros {
         public MacroTime timeout() {
             return switch (arguments) {
                 case GuiWait wait -> wait.timeout();
+                case ExpressionWait wait -> wait.timeout();
                 case TeleportWait wait -> wait.timeout();
                 default -> DEFAULT_WAIT_TIMEOUT;
             };
@@ -815,6 +853,8 @@ public class Macros {
         }
         String code = root.has("code") && root.get("code").isJsonPrimitive() && root.getAsJsonPrimitive("code").isString()
             ? root.get("code").getAsString() : null;
+        var branches = MacroCode.branches(actions);
+        if (branches.error() != null) throw new IllegalArgumentException(branches.error());
         return new Macro(name, key, actions, description, MACRO_VERSION, code);
     }
 
@@ -833,6 +873,11 @@ public class Macros {
                 default -> null;
             };
             if (migrated != null) return migrated.withSinceLastMs(delay);
+        }
+        if (version < 6 && (action == ActionKind.WAIT_UNTIL || action == ActionKind.IF && data.has("expression")
+            && data.get("expression").getAsString().equals("EXPRESSION"))) {
+            String key = action == ActionKind.IF ? "operand" : "expression";
+            data.addProperty(key, MacroExpressions.migrateHolding(data.get(key).getAsString()));
         }
         Arguments arguments = gson.fromJson(data, action.argumentType);
         return new MacroAction(action, arguments, delay);
@@ -859,6 +904,7 @@ public class Macros {
             case WAIT_FOR_GUI -> MacroAction.waitForGui(old.text(), old.delay());
             case WAIT_FOR_GUI_CLOSE -> MacroAction.waitForGuiClose(old.delay());
             case WAIT_FOR_TELEPORT -> MacroAction.waitForTeleport(old.count(), old.delay());
+            case IF, ELSE, END_IF, WAIT_UNTIL, REPEAT, SET_NUMBER, NOTIFY, STOP, BREAK, CONTINUE -> throw new IllegalArgumentException("Action requires typed arguments");
         };
         return action.withSinceLastMs(old.sinceLastMs());
     }

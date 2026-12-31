@@ -1,6 +1,7 @@
 package wtf.dupers.dupersunited.features.macros;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -11,11 +12,14 @@ import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.features.ModSettings;
 import wtf.dupers.dupersunited.features.glitchutils.*;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import static wtf.dupers.dupersunited.MainClient.mc;
@@ -23,6 +27,52 @@ import static wtf.dupers.dupersunited.MainClient.mc;
 public class MacroManager {
 
     private static List<Macros.MacroAction> activeSequence = new ArrayList<>();
+    private static int[] branchTargets = new int[0];
+    private static final ArrayDeque<Integer> loopIndices = new ArrayDeque<>();
+    private static final HashMap<String, Object> variables = new HashMap<>();
+    private static final HashMap<String, MacroExpressions.BooleanValue> conditions = new HashMap<>();
+    private static final HashMap<String, MacroExpressions.Value> values = new HashMap<>();
+    private static final HashMap<String, MacroExpressions.Value> messages = new HashMap<>();
+    private static final MacroExpressions.Context expressionContext = new MacroExpressions.Context() {
+        public String guiTitle() { return mc.gui.screen() == null ? null : mc.gui.screen().getTitle().getString(); }
+
+        public String heldItem() {
+            var stack = mc.player.getMainHandItem();
+            return stack.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        }
+
+        public int itemCount(String item) {
+            int count = 0;
+            for (var stack : mc.player.getInventory().getNonEquipmentItems()) {
+                if (isItem(stack, item)) count += stack.getCount();
+            }
+            return count;
+        }
+
+        public int loopIndex() {
+            if (loopIndices.isEmpty()) throw new IllegalArgumentException("loop index is only available inside repeat");
+            return loopIndices.peek();
+        }
+
+        public Object variable(String name) {
+            Object value = variables.get(name);
+            if (value == null) throw new IllegalArgumentException("Variable " + name + " has not been set");
+            return value;
+        }
+
+        public boolean isSet(String name) { return variables.containsKey(name); }
+
+        public String slotItem(int slot) {
+            if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> screen) || slot >= screen.getMenu().slots.size()) return null;
+            ItemStack stack = screen.getMenu().getSlot(slot).getItem();
+            return stack.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        }
+
+        public int selectedSlot() { return mc.player.getInventory().getSelectedSlot(); }
+        public double health() { return mc.player.getHealth(); }
+        public int hunger() { return mc.player.getFoodData().getFoodLevel(); }
+        public boolean onGround() { return mc.player.onGround(); }
+    };
     private static int currentIndex = -1;
     private static List<Integer> sourceLines = List.of();
     private static String runningMacroName = "";
@@ -63,7 +113,7 @@ public class MacroManager {
     public static boolean isChatOnly(List<Macros.MacroAction> steps) {
         for (Macros.MacroAction action : steps) {
             switch (action.kind()) {
-                case SEND_CHAT, WAIT_TICKS, WAIT_MS -> {}
+                case SEND_CHAT, WAIT_TICKS, WAIT_MS, IF, ELSE, END_IF, WAIT_UNTIL, REPEAT, SET_NUMBER, NOTIFY, STOP, BREAK, CONTINUE -> {}
                 default -> { return false; }
             }
         }
@@ -72,10 +122,18 @@ public class MacroManager {
 
     public static void startMacro(Macros.Macro macro) {
         List<Macros.MacroAction> steps = macro.actions();
+        var branches = MacroCode.branches(steps);
+        if (branches.error() != null) {
+            MainCommand.sendMessage(Component.literal(branches.error()).withStyle(ChatFormatting.RED), true);
+            return;
+        }
+        branchTargets = branches.targets();
+        clearExpressions();
         verboseChat = false;
         runningMacroName = macro.name();
         activeSequence = new ArrayList<>(steps);
-        sourceLines = MacroCode.parse(MacroCode.restoreDraft(macro.code(), steps)).lines();
+        var lines = MacroCode.parse(MacroCode.restoreDraft(macro.code(), steps)).lines();
+        sourceLines = lines.size() == steps.size() ? lines : List.of();
         currentIndex = 0;
         lastLoggedIndex = -1;
         paused = false;
@@ -94,12 +152,21 @@ public class MacroManager {
     }
 
     public static void stop() {
+        clearExpressions();
         currentIndex = -1;
         lastLoggedIndex = -1;
         activeSequence.clear();
         runningMacroName = "";
         paused = false;
         stepOnce = false;
+    }
+
+    private static void clearExpressions() {
+        loopIndices.clear();
+        variables.clear();
+        conditions.clear();
+        values.clear();
+        messages.clear();
     }
 
     public static void pause() {
@@ -143,7 +210,7 @@ public class MacroManager {
             case CLICK, WAIT_FOR_GUI -> "Waiting for GUI";
             case WAIT_FOR_GUI_CLOSE -> "Waiting for GUI to close";
             case WAIT_FOR_TELEPORT -> "Waiting for teleport";
-            case WAIT_MS, WAIT_TICKS -> "Waiting";
+            case WAIT_MS, WAIT_TICKS, WAIT_UNTIL -> "Waiting";
             default -> "Running";
         };
         return state + " · " + stepLocation();
@@ -201,6 +268,71 @@ public class MacroManager {
         }
 
         switch (action.kind()) {
+            case IF -> {
+                try {
+                    if (!matches((Macros.Condition) action.arguments())) currentIndex = branchTargets[currentIndex] - 1;
+                } catch (IllegalArgumentException e) {
+                    failExpression(e);
+                    return;
+                }
+                advance();
+            }
+            case ELSE -> {
+                currentIndex = branchTargets[currentIndex] - 1;
+                advance();
+            }
+            case END_IF -> {
+                int start = branchTargets[currentIndex] - 1;
+                if (start >= 0) finishIteration(start);
+                advance();
+            }
+            case BREAK -> {
+                loopIndices.pop();
+                currentIndex = branchTargets[branchTargets[currentIndex]] - 1;
+                advance();
+            }
+            case CONTINUE -> {
+                int start = branchTargets[currentIndex];
+                currentIndex = branchTargets[start] - 1;
+                finishIteration(start);
+                advance();
+            }
+            case REPEAT -> {
+                if (((Macros.Repeat) action.arguments()).count() == 0) currentIndex = branchTargets[currentIndex] - 1;
+                else loopIndices.push(1);
+                advance();
+            }
+            case WAIT_UNTIL -> {
+                try {
+                    if (evaluate(((Macros.ExpressionWait) action.arguments()).expression())) advance();
+                    else waitTimedOut(action);
+                } catch (IllegalArgumentException e) {
+                    failExpression(e);
+                }
+            }
+            case SET_NUMBER -> {
+                var set = (Macros.Assignment) action.arguments();
+                try {
+                    Object value = values.computeIfAbsent(set.expression(), MacroExpressions::value).get(expressionContext);
+                    variables.put(set.name(), value);
+                    advance();
+                } catch (IllegalArgumentException e) {
+                    failExpression(e);
+                }
+            }
+            case NOTIFY -> {
+                try {
+                    String text = messages.computeIfAbsent(action.text(), MacroExpressions::message).get(expressionContext).toString();
+                    MainCommand.sendMessage(Component.literal(text), false);
+                    advance();
+                } catch (IllegalArgumentException e) {
+                    failExpression(e);
+                }
+            }
+            case STOP -> {
+                if (action.text() != null && !action.text().isBlank()) MainCommand.sendMessage(Component.literal(action.text()), true);
+                stop();
+            }
             case CLICK -> {
                 if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
                     return;
@@ -271,7 +403,6 @@ public class MacroManager {
                     String input = chat || text.startsWith(".") ? text : "/" + text;
                     new ChatScreen("", false).handleChatInput(input, true);
                 }
-                advance();
             }
             case WAIT_TICKS, WAIT_MS -> {
                 logChatStep(MacroCode.toLine(action));
@@ -326,6 +457,7 @@ public class MacroManager {
                 String want = action.text();
                 if (want != null && !want.isBlank() && !screen.getTitle().getString().toLowerCase(Locale.ROOT).contains(want.toLowerCase(Locale.ROOT))) return;
                 MainCommand.sendMessage(Component.literal("Found new GUI, continuing macro."), true);
+                advance();
             }
             case WAIT_FOR_GUI_CLOSE -> {
                 if (!(mc.gui.screen() instanceof AbstractContainerScreen<?>)) {
@@ -347,6 +479,39 @@ public class MacroManager {
                 if (waitTimedOut(action)) return;
             }
         }
+    }
+
+    private static void finishIteration(int start) {
+        int iteration = loopIndices.pop();
+        int count = ((Macros.Repeat) activeSequence.get(start).arguments()).count();
+        if (iteration < count) {
+            loopIndices.push(iteration + 1);
+            currentIndex = start;
+        }
+    }
+
+    private static boolean matches(Macros.Condition condition) {
+        boolean value = switch (condition.expression()) {
+            case TRUE -> true;
+            case FALSE -> false;
+            case HOLDING -> condition.operand().equals(expressionContext.heldItem());
+            case GUI_TITLE -> condition.operand().equalsIgnoreCase(expressionContext.guiTitle());
+            case EXPRESSION -> evaluate(condition.operand());
+        };
+        return value != condition.negated();
+    }
+
+    private static boolean isItem(ItemStack stack, String item) {
+        return !stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(item);
+    }
+
+    private static boolean evaluate(String expression) {
+        return conditions.computeIfAbsent(expression, MacroExpressions::bool).get(expressionContext);
+    }
+
+    private static void failExpression(IllegalArgumentException error) {
+        MainCommand.sendMessage(Component.literal(stepLocation() + ": " + error.getMessage()).withStyle(ChatFormatting.RED), true);
+        stop();
     }
 
     private static void logChatStep(String action) {
