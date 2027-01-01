@@ -25,7 +25,7 @@ public class MacroScreen extends DuScreen {
 
     private double scrollOffset = 0;
     private Button stopButton;
-    private static final int LIST_TOP = 82;
+    private static final int LIST_TOP = CREATE_BOTTOM + 6;
     private static final int LIST_BOTTOM_MARGIN = 10;
 
     public MacroScreen(Screen parent) {
@@ -91,6 +91,7 @@ public class MacroScreen extends DuScreen {
         graphics.centeredText(font, Component.literal("MACRO MANAGER").withStyle(ChatFormatting.BOLD), x + w/2, 34, 0xFFFFFFFF);
 
         List<Macros.Macro> macros = macros();
+        scrollOffset = Math.min(scrollOffset, getMaxScroll(macros.size()));
 
         graphics.enableScissor(x + PAD, LIST_TOP, x + w - PAD, getListBottom());
 

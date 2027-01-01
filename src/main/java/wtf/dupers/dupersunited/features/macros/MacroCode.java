@@ -136,7 +136,9 @@ public final class MacroCode {
         var open = new ArrayDeque<Integer>();
         var repeats = new ArrayDeque<Integer>();
         for (int i = 0; i < actions.size(); i++) {
-            switch (actions.get(i).kind()) {
+            var action = actions.get(i);
+            if (repeats.isEmpty() && usesLoopIndex(action)) return new Branches(targets, i, "loop index is only available inside repeat");
+            switch (action.kind()) {
                 case IF -> open.push(i);
                 case REPEAT -> {
                     open.push(i);
@@ -167,6 +169,19 @@ public final class MacroCode {
         }
         return open.isEmpty() ? new Branches(targets, -1, null)
             : new Branches(targets, open.peek(), "Missing closing brace");
+    }
+
+    private static boolean usesLoopIndex(Macros.MacroAction action) {
+        return switch (action.kind()) {
+            case IF -> {
+                var condition = (Macros.Condition) action.arguments();
+                yield condition.expression() == Macros.BooleanExpression.EXPRESSION && MacroExpressions.usesLoopIndex(condition.operand());
+            }
+            case WAIT_UNTIL -> MacroExpressions.usesLoopIndex(((Macros.ExpressionWait) action.arguments()).expression());
+            case SET_NUMBER -> MacroExpressions.usesLoopIndex(((Macros.Assignment) action.arguments()).expression());
+            case NOTIFY -> action.text() != null && MacroExpressions.messageUsesLoopIndex(action.text());
+            default -> false;
+        };
     }
 
     private static Macros.MacroAction parseLine(String line, boolean legacy) {
@@ -300,7 +315,7 @@ public final class MacroCode {
             case PAUSE_PACKETS -> Macros.MacroAction.pausePackets(t.size() > 1 ? join(t, 1) : null);
             case RESUME_PACKETS -> Macros.MacroAction.resumePackets(null);
             case WAIT_FOR_GUI -> {
-                int or = timeoutSeparator(t);
+                int or = timeoutSeparator(t, legacy);
                 if (or >= 0 && (!legacy || or == 1 || t.get(1).quoted() || or + 1 < t.size() && isNumber(t.get(or + 1)))) {
                     String title = or > 1 ? join(t.subList(0, or), 1) : null;
                     yield Macros.MacroAction.waitForGui(title, trailingTimeout(t, or));
@@ -312,7 +327,7 @@ public final class MacroCode {
                 yield Macros.MacroAction.waitForGui(title, timeout.time());
             }
             case WAIT_FOR_GUI_CLOSE -> {
-                int or = timeoutSeparator(t);
+                int or = timeoutSeparator(t, legacy);
                 if (or >= 0) {
                     requireEnd(t.subList(0, or), 1);
                     yield Macros.MacroAction.waitForGuiClose(trailingTimeout(t, or));
@@ -322,7 +337,7 @@ public final class MacroCode {
                 yield Macros.MacroAction.waitForGuiClose(timeout.time());
             }
             case WAIT_FOR_TELEPORT -> {
-                int or = timeoutSeparator(t);
+                int or = timeoutSeparator(t, legacy);
                 if (or >= 0) {
                     requireEnd(t.subList(0, or), 2);
                     int radius = or == 2 ? nonNegativeInt(t, 1, "radius") : 0;
@@ -362,10 +377,10 @@ public final class MacroCode {
         return words.subList(start, end).stream().map(word -> word.quoted() ? quote(word.text()) : word.text()).collect(Collectors.joining(" "));
     }
 
-    private static int timeoutSeparator(List<Word> words) {
+    private static int timeoutSeparator(List<Word> words, boolean legacy) {
         for (int i = 1; i < words.size(); i++) {
-            Word word = words.get(i);
-            if (!word.quoted() && word.text().equalsIgnoreCase("or")) return i;
+            if (wordAt(words, i, "within") || legacy && wordAt(words, i, "or")) return i;
+            if (wordAt(words, i, "or")) throw new IllegalArgumentException("Use within <duration> for a timeout");
         }
         return -1;
     }
@@ -505,7 +520,7 @@ public final class MacroCode {
             case DISCONNECT -> blank(action.text()) ? "" : " " + quote(action.text());
             case WAIT_FOR_GUI -> (blank(action.text()) ? "" : " " + quote(action.text())) + formatTimeout(action);
             case WAIT_FOR_GUI_CLOSE -> formatTimeout(action);
-            case WAIT_FOR_TELEPORT -> action.count() > 0 ? " " + action.count() + " or " + action.timeout() : formatTimeout(action);
+            case WAIT_FOR_TELEPORT -> action.count() > 0 ? " " + action.count() + " within " + action.timeout() : formatTimeout(action);
         };
     }
 
@@ -520,7 +535,7 @@ public final class MacroCode {
     }
 
     private static String formatTimeout(Macros.MacroAction action) {
-        return action.timeout().equals(DEFAULT_WAIT_TIMEOUT) ? "" : " or " + action.timeout();
+        return action.timeout().equals(DEFAULT_WAIT_TIMEOUT) ? "" : " within " + action.timeout();
     }
 
     private static List<Word> splitLine(String line, boolean expression) {

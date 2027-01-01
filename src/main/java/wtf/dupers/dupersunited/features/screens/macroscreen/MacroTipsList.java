@@ -15,12 +15,16 @@ import wtf.dupers.dupersunited.features.screens.ui.Theme;
 import wtf.dupers.dupersunited.features.screens.ui.Ui;
 
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 final class MacroTipsList extends AbstractScrollArea {
     private static final int HEADER = 20;
     private static final int PAD = 8;
     private static final int LINE = 10;
+
+    private record Entry(String group, String syntax, String description, String example) {}
 
     private record Tip(List<FormattedCharSequence> syntax, List<FormattedCharSequence> description, String example) {
         int height() {
@@ -29,19 +33,63 @@ final class MacroTipsList extends AbstractScrollArea {
     }
 
     private final Font font;
-    private final List<Tip> tips;
+    private final List<Entry> entries = new ArrayList<>();
+    private List<Tip> tips = List.of();
     private final Consumer<String> insertExample;
 
     MacroTipsList(Font font, int x, int y, int width, int height, Consumer<String> insertExample) {
         super(x, y + HEADER, width, height - HEADER, Component.literal("Macro Tips · Click to insert"), defaultSettings(24));
         this.font = font;
         this.insertExample = insertExample;
-        int textWidth = width - PAD * 2 - scrollbarWidth();
-        tips = MacroCode.ACTIONS.stream().map(action -> {
+        for (var action : MacroCode.ACTIONS) {
             String syntax = action.syntax.isEmpty() ? action.keyword : action.keyword + " " + action.syntax;
-            return new Tip(font.split(Component.literal(syntax), textWidth),
-                font.split(Component.literal(action.description), textWidth), action.example);
-        }).toList();
+            String group = switch (action) {
+                case IF, REPEAT, BREAK, CONTINUE, WAIT_UNTIL, SET_NUMBER, STOP -> "Control flow";
+                default -> "Actions";
+            };
+            entries.add(new Entry(group, syntax, action.description, action.example));
+        }
+        addExpression("held item is blank", "Check whether your main hand is empty.");
+        addExpression("inventory contains \"minecraft:stick\"", "Check for an item in the inventory.");
+        addExpression("amount of \"minecraft:stick\" in inventory is at least 2", "Compare an inventory item count.");
+        addExpression("item in slot 13 is \"minecraft:paper\"", "Check an item in a container slot.");
+        addExpression("slot 13 is empty", "Check for an empty container slot.");
+        addExpression("gui title contains \"Storage\"", "Match part of a GUI title.");
+        addExpression("gui is closed", "Check whether any screen is open.");
+        addExpression("is in singleplayer", "Check the session type.");
+        addExpression("server address is \"example.com\"", "Compare the current server address.");
+        addExpression("dimension is \"minecraft:overworld\"", "Check the current dimension.");
+        addExpression("health is greater than 10 and is on ground", "Check player state.");
+        addExpression("selected hotbar slot is 0", "Check the selected hotbar slot.");
+        addExpression("hunger is at most 10", "Check food points.");
+        addExpression("{name} is set", "Check whether a local variable exists.");
+        filter("");
+    }
+
+    private void addExpression(String syntax, String description) {
+        entries.add(new Entry("Expressions", syntax, description, "if " + syntax + " {\n    notify \"Matched\"\n}"));
+    }
+
+    void filter(String query) {
+        String match = query.strip().toLowerCase(Locale.ROOT);
+        var visible = new ArrayList<Tip>();
+        for (String group : List.of("Actions", "Expressions", "Control flow")) {
+            var matches = entries.stream().filter(entry -> entry.group().equals(group)
+                && (entry.group() + " " + entry.syntax() + " " + entry.description() + " " + entry.example())
+                .toLowerCase(Locale.ROOT).contains(match)).toList();
+            if (matches.isEmpty()) continue;
+            visible.add(tip(group, "", null));
+            for (Entry entry : matches) visible.add(tip(entry.syntax(), entry.description(), entry.example()));
+        }
+        if (visible.isEmpty()) visible.add(tip("No matching tips", "", null));
+        tips = visible;
+        setScrollAmount(0);
+    }
+
+    private Tip tip(String syntax, String description, String example) {
+        int textWidth = width - PAD * 2 - scrollbarWidth();
+        return new Tip(font.split(Component.literal(syntax), textWidth),
+            description.isEmpty() ? List.of() : font.split(Component.literal(description), textWidth), example);
     }
 
     @Override
@@ -60,11 +108,11 @@ final class MacroTipsList extends AbstractScrollArea {
         graphics.enableScissor(x + 1, top, getRight() - scrollbarWidth(), getBottom() - 1);
         int y = top + PAD - (int) scrollAmount();
         for (Tip tip : tips) {
-            if (isHovered() && mouseX < getRight() - scrollbarWidth() && mouseY >= y - 2 && mouseY < y + tip.height() - 2) {
+            if (tip.example() != null && isHovered() && mouseX < getRight() - scrollbarWidth() && mouseY >= y - 2 && mouseY < y + tip.height() - 2) {
                 graphics.fill(x + 1, y - 2, getRight() - scrollbarWidth(), y + tip.height() - 2, Theme.hover);
             }
             for (var line : tip.syntax()) {
-                graphics.text(font, line, x + PAD, y, Theme.info, false);
+                graphics.text(font, line, x + PAD, y, tip.example() == null ? Theme.text : Theme.info, false);
                 y += LINE;
             }
             for (var line : tip.description()) {
@@ -84,7 +132,7 @@ final class MacroTipsList extends AbstractScrollArea {
         if (click.button() == 0 && isMouseOver(click.x(), click.y()) && click.x() < getRight() - scrollbarWidth()) {
             int y = getY() + PAD - (int) scrollAmount();
             for (Tip tip : tips) {
-                if (click.y() >= y - 2 && click.y() < y + tip.height() - 2) {
+                if (tip.example() != null && click.y() >= y - 2 && click.y() < y + tip.height() - 2) {
                     insertExample.accept(tip.example());
                     return true;
                 }

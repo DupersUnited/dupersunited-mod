@@ -1,6 +1,7 @@
 package wtf.dupers.dupersunited.features.macros;
 
 import net.minecraft.resources.Identifier;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +23,9 @@ final class MacroExpressions {
         double health();
         int hunger();
         boolean onGround();
+        String serverAddress();
+        String dimension();
+        boolean singleplayer();
     }
 
     interface BooleanValue { boolean get(Context context); }
@@ -77,6 +81,25 @@ final class MacroExpressions {
     }
 
     static boolean isVariable(String name) { return VARIABLE.matcher(name).matches(); }
+
+    static boolean usesLoopIndex(String expression) {
+        var tokens = TOKEN.matcher(expression);
+        boolean loop = false;
+        while (tokens.find()) {
+            String token = tokens.group(1);
+            if (loop && token.equalsIgnoreCase("index")) return true;
+            loop = token.equalsIgnoreCase("loop");
+        }
+        return false;
+    }
+
+    static boolean messageUsesLoopIndex(String text) {
+        var placeholders = INTERPOLATION.matcher(text);
+        while (placeholders.find()) {
+            if (placeholders.group(1) != null && usesLoopIndex(placeholders.group(1))) return true;
+        }
+        return false;
+    }
 
     static String migrateHolding(String text) {
         return LEGACY_HOLDING.matcher(text).replaceAll(match -> {
@@ -147,6 +170,11 @@ final class MacroExpressions {
             return ctx -> "".equals(ctx.slotItem(slot));
         }
         if (take("is")) {
+            if (take("in")) {
+                if (take("singleplayer")) return Context::singleplayer;
+                expect("multiplayer");
+                return ctx -> !ctx.singleplayer();
+            }
             expect("on");
             expect("ground");
             return Context::onGround;
@@ -156,35 +184,72 @@ final class MacroExpressions {
             index += 2;
             return ctx -> ctx.isSet(name);
         }
+        boolean heldItem = at(0, "held") && at(1, "item");
+        int leftStart = index;
         Value left = value();
         if (take("contains")) {
+            checkType(leftStart, false);
+            checkType(index, false);
             Value right = value();
             return ctx -> asText(left.get(ctx)).contains(asText(right.get(ctx)));
         }
         expect("is");
         if (take("at")) {
+            checkType(leftStart, true);
             if (take("least")) {
+                checkType(index, true);
                 Value right = value();
                 return ctx -> numeric(left.get(ctx)) >= numeric(right.get(ctx));
             }
             expect("most");
+            checkType(index, true);
             Value right = value();
             return ctx -> numeric(left.get(ctx)) <= numeric(right.get(ctx));
         }
         if (take("greater")) {
             expect("than");
+            checkType(leftStart, true);
+            checkType(index, true);
             Value right = value();
             return ctx -> numeric(left.get(ctx)) > numeric(right.get(ctx));
         }
         if (take("less")) {
             expect("than");
+            checkType(leftStart, true);
+            checkType(index, true);
             Value right = value();
             return ctx -> numeric(left.get(ctx)) < numeric(right.get(ctx));
         }
         boolean negate = take("not");
-        if (take("blank")) return ctx -> (left.get(ctx) instanceof String text && text.isBlank()) != negate;
-        Value right = value();
+        if (take("blank")) {
+            checkType(leftStart, false);
+            return ctx -> (left.get(ctx) instanceof String text && text.isBlank()) != negate;
+        }
+        if (index < words.size() && !isVariable(words.get(leftStart)) && !isVariable(words.get(index))) {
+            checkType(index, !isText(leftStart));
+        }
+        Value right;
+        if (heldItem && index < words.size() && words.get(index).startsWith("\"")) {
+            String item = item();
+            right = ctx -> item;
+        } else {
+            right = value();
+        }
         return ctx -> equal(left.get(ctx), right.get(ctx)) != negate;
+    }
+
+    private boolean isText(int offset) {
+        String word = words.get(offset).toLowerCase(Locale.ROOT);
+        return word.startsWith("\"") || switch (word) {
+            case "gui", "held", "server", "dimension" -> true;
+            default -> false;
+        };
+    }
+
+    private void checkType(int offset, boolean number) {
+        if (offset < words.size() && !isVariable(words.get(offset)) && isText(offset) == number) {
+            throw new IllegalArgumentException(number ? "Comparison requires numbers" : "Comparison requires text");
+        }
     }
 
     private static boolean equal(Object left, Object right) {
@@ -209,6 +274,11 @@ final class MacroExpressions {
     }
 
     private Value value() {
+        if (take("server")) {
+            expect("address");
+            return Context::serverAddress;
+        }
+        if (take("dimension")) return Context::dimension;
         if (take("held")) {
             expect("item");
             return Context::heldItem;
@@ -267,6 +337,7 @@ final class MacroExpressions {
     private String item() {
         Identifier id = Identifier.tryParse(text());
         if (id == null) throw new IllegalArgumentException("Expected an item ID, e.g. \"minecraft:stick\"");
+        if (!BuiltInRegistries.ITEM.containsKey(id)) throw new IllegalArgumentException("Unknown item ID: " + id);
         return id.toString();
     }
 

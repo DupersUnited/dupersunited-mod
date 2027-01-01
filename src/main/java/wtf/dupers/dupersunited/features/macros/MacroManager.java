@@ -72,6 +72,13 @@ public class MacroManager {
         public double health() { return mc.player.getHealth(); }
         public int hunger() { return mc.player.getFoodData().getFoodLevel(); }
         public boolean onGround() { return mc.player.onGround(); }
+        public String serverAddress() {
+            ServerData server = mc.getCurrentServer();
+            return server == null ? "" : server.ip;
+        }
+
+        public String dimension() { return mc.level == null ? "" : mc.level.dimension().identifier().toString(); }
+        public boolean singleplayer() { return mc.hasSingleplayerServer(); }
     };
     private static int currentIndex = -1;
     private static List<Integer> sourceLines = List.of();
@@ -510,8 +517,7 @@ public class MacroManager {
     }
 
     private static void failExpression(IllegalArgumentException error) {
-        MainCommand.sendMessage(Component.literal(stepLocation() + ": " + error.getMessage()).withStyle(ChatFormatting.RED), true);
-        stop();
+        reportError(error.getMessage());
     }
 
     private static void logChatStep(String action) {
@@ -524,10 +530,21 @@ public class MacroManager {
     private static boolean waitTimedOut(Macros.MacroAction action) {
         if (!action.timeout().elapsed(tickCount - lastActionTick, System.nanoTime() - lastActionNanos)) return false;
 
-        MainCommand.sendMessage(Component.literal(runningMacroName + ": timed out at " + stepLocation())
+        String message = switch (action.kind()) {
+            case WAIT_FOR_GUI -> action.text() == null || action.text().isBlank() ? "Timed out waiting for a GUI" : "Timed out waiting for “" + action.text() + "”";
+            case WAIT_FOR_GUI_CLOSE -> "Timed out waiting for the GUI to close";
+            case WAIT_FOR_TELEPORT -> "Timed out waiting for teleport";
+            case WAIT_UNTIL -> "Timed out: " + ((Macros.ExpressionWait) action.arguments()).expression();
+            default -> "Timed out";
+        };
+        reportError(message);
+        return true;
+    }
+
+    private static void reportError(String message) {
+        MainCommand.sendMessage(Component.literal(runningMacroName + " · " + stepLocation() + ": " + message)
             .withStyle(ChatFormatting.RED), true);
         stop();
-        return true;
     }
 
     private static void advance() {

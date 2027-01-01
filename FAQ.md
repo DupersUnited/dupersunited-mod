@@ -77,6 +77,12 @@ Macro chat and commands use Minecraft's normal chat submission. For example,
 `say "Hello"` sends chat, `say "/help"` runs a slash command, and `say ".help"`
 lets Meteor handle the message if it is installed and configured to use `.`.
 
+Use **Tab** to complete commands, wait providers, item IDs, or time units.
+**F8** jumps to the next error; **Shift+F8** jumps to the previous one. The
+editor numbers lines, matches braces, and indents blocks as you type. Search
+**Macro Tips** for actions, expressions, and control flow. Playback errors
+appear in chat with the macro name and line or step number.
+
 ### Conditional blocks
 
 Use `if <boolean expression> {` to open a block, `} else {` for an optional
@@ -138,6 +144,9 @@ More expressions for `if` and `wait until`:
   Numbers support `is at least`, `is at most`, `is greater than`, and `is less than`.
 - `notify "Found %{count}% sticks in %gui title%."` inserts values only into
   local messages. Use `%%` for a literal percent sign.
+- `server address` gives the current server's connection address (blank when
+  unavailable); `dimension` gives its resource ID, such as `minecraft:overworld`.
+  Use `is in singleplayer` or `is in multiplayer` to check the session type.
 
 ### Macro timing
 
@@ -150,8 +159,9 @@ More expressions for `if` and `wait until`:
   day length of 24,000 game ticks. Fractional ticks round up; changing the
   world's time of day does not skip a wait.
 - GUI and teleport timeouts use the same duration syntax. For example,
-  `wait for gui "Large Chest" or 3 seconds`, `wait for gui-close or 1 minecraft hour`,
-  or `wait for teleport or 5 seconds`.
+  `wait for gui "Large Chest" within 3 seconds`, `wait for gui-close within 1 minecraft hour`,
+  or `wait for teleport within 5 seconds`. Older timeout clauses using `or`
+  are converted when opened in the editor.
   Unspecified timeouts still default to 600 ticks.
 - Recorded delays appear as standalone `wait` lines. The editor converts old
   delay prefixes automatically when opening a saved macro. Legacy `waitms 250`
