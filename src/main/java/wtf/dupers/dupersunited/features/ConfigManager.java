@@ -1,6 +1,7 @@
 package wtf.dupers.dupersunited.features;
 
 import com.google.gson.*;
+import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
