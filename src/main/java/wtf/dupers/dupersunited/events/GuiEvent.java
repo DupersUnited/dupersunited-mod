@@ -149,7 +149,23 @@ public class GuiEvent {
                             label.get(),
                             btn -> {
                                 if (delayMod != null && delayMod.isGuiOnly()) {
+                                    boolean wasPaused = GuiPacketDelayManager.isPaused();
+                                    int packetCount = GuiPacketDelayManager.getPacketQueue().size();
+
                                     GuiPacketDelayManager.toggle();
+
+                                    if (wasPaused) {
+                                        MainCommand.sendMessage(Component.literal("Sent ")
+                                            .append(Component.literal(Integer.toString(packetCount)).withStyle(ChatFormatting.AQUA))
+                                            .append(" packets."), true);
+                                        MainCommand.sendMessage(Component.literal("GUI packets are now ")
+                                            .append(Component.literal("resumed").withStyle(ChatFormatting.GREEN))
+                                            .append("."), true);
+                                    } else {
+                                        MainCommand.sendMessage(Component.literal("GUI packets are now ")
+                                            .append(Component.literal("paused").withStyle(ChatFormatting.RED))
+                                            .append("."), true);
+                                    }
                                 } else {
                                     PacketPauseKeybind.handleToggle(false);
                                 }
