@@ -23,6 +23,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.MainClient;
+import wtf.dupers.dupersunited.features.ModSettings;
 import wtf.dupers.dupersunited.features.glitchutils.FabricatePackets;
 import wtf.dupers.dupersunited.features.glitchutils.GuiPacketDelayManager;
 import wtf.dupers.dupersunited.features.glitchutils.PacketPauseManager;
@@ -39,6 +40,7 @@ import wtf.dupers.dupersunited.utils.ColorUtil;
 
 
 import java.util.List;
+import java.util.function.Supplier;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
@@ -129,21 +131,37 @@ public class GuiEvent {
                 }
 
                 if (mod.delayPackets.getValue()) {
-                    boolean paused = GuiPacketDelayManager.isPaused();
-                    ((ScreenAccessor) screen).dupersunited$addRenderableWidget(
-                            Button.builder(
-                                            Component.literal("Delay Packets: ").withStyle(s -> s.withColor(ColorUtil.MAUVE))
-                                                    .append(Component.literal(paused ? "ON" : "OFF")
-                                                            .withStyle(s -> s.withColor(paused ? 0xa6e3a1 : 0xf38ba8))),
-                                            btn -> {
-                                                GuiPacketDelayManager.toggle();
-                                                Minecraft.getInstance().gui.setScreen(Minecraft.getInstance().gui.screen());
-                                            }
-                                    )
-                                    .bounds(x, y + 75, 110, 20)
-                                    .tooltip(Tooltip.create(Component.literal("ONLY pauses GUI related packets.")))
-                                    .build()
-                    );
+                    Supplier<Component> label = () -> {
+                        boolean paused = ModSettings.plzDontKeepThisInMainBranch.getValue()
+                            ? GuiPacketDelayManager.isPaused()
+                            : PacketPauseManager.isPaused();
+                        return Component.literal("Delay Packets: ").withStyle(s -> s.withColor(ColorUtil.MAUVE))
+                            .append(Component.literal(paused ? "ON" : "OFF")
+                                .withStyle(s -> s.withColor(paused ? 0xa6e3a1 : 0xf38ba8)));
+                    };
+                    Supplier<Tooltip> tooltip = () -> Tooltip.create(Component.literal(
+                        ModSettings.plzDontKeepThisInMainBranch.getValue()
+                            ? "Only delays GUI related packets."
+                            : "Delays all packets."));
+                    Button delayButton = Button.builder(
+                            label.get(),
+                            btn -> {
+                                if (ModSettings.plzDontKeepThisInMainBranch.getValue()) {
+                                    GuiPacketDelayManager.toggle();
+                                } else {
+                                    PacketPauseKeybind.handleToggle(false);
+                                }
+                                Minecraft.getInstance().gui.setScreen(Minecraft.getInstance().gui.screen());
+                            }
+                        )
+                        .bounds(x, y + 75, 110, 20)
+                        .tooltip(tooltip.get())
+                        .build();
+                    ((ScreenAccessor) screen).dupersunited$addRenderableWidget(delayButton);
+                    ScreenEvents.afterTick(screen).register(s -> {
+                        delayButton.setMessage(label.get());
+                        delayButton.setTooltip(tooltip.get());
+                    });
                 }
 
                 if (mod.saveGuiButtonSetting.getValue()) {
