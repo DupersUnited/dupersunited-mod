@@ -36,6 +36,7 @@ import wtf.dupers.dupersunited.modules.exploit.BookBotModule;
 import wtf.dupers.dupersunited.modules.glitcha.GuiUtilsModule;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.nbt.NbtOps;
+import wtf.dupers.dupersunited.modules.glitcha.PacketDelayModule;
 import wtf.dupers.dupersunited.utils.ColorUtil;
 
 
@@ -131,8 +132,9 @@ public class GuiEvent {
                 }
 
                 if (mod.delayPackets.getValue()) {
+                    PacketDelayModule delayMod = MainClient.MODULE_MANAGER.getModule(PacketDelayModule.class);
                     Supplier<Component> label = () -> {
-                        boolean paused = ModSettings.plzDontKeepThisInMainBranch.getValue()
+                        boolean paused = delayMod != null && delayMod.isGuiOnly()
                             ? GuiPacketDelayManager.isPaused()
                             : PacketPauseManager.isPaused();
                         return Component.literal("Delay Packets: ").withStyle(s -> s.withColor(ColorUtil.MAUVE))
@@ -140,13 +142,13 @@ public class GuiEvent {
                                 .withStyle(s -> s.withColor(paused ? 0xa6e3a1 : 0xf38ba8)));
                     };
                     Supplier<Tooltip> tooltip = () -> Tooltip.create(Component.literal(
-                        ModSettings.plzDontKeepThisInMainBranch.getValue()
+                        delayMod != null && delayMod.isGuiOnly()
                             ? "Only delays GUI related packets."
                             : "Delays all packets."));
                     Button delayButton = Button.builder(
                             label.get(),
                             btn -> {
-                                if (ModSettings.plzDontKeepThisInMainBranch.getValue()) {
+                                if (delayMod != null && delayMod.isGuiOnly()) {
                                     GuiPacketDelayManager.toggle();
                                 } else {
                                     PacketPauseKeybind.handleToggle(false);
