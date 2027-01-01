@@ -4,7 +4,6 @@ import com.google.gson.*;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
-import wtf.dupers.dupersunited.features.screens.hud.HudEditorScreen;
 import wtf.dupers.dupersunited.features.screens.hud.HudElement;
 import wtf.dupers.dupersunited.api.keybind.Keybind;
 import wtf.dupers.dupersunited.keybinds.KeybindManager;
@@ -17,6 +16,7 @@ import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.joml.Vector2i;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -24,14 +24,6 @@ import java.util.concurrent.CompletableFuture;
 public class ConfigManager {
 
     private static final Path CONFIG_FILE = SharedVariables.DIRECTORY.resolve("config.json");
-
-    private static final List<HudElement> HUD_ELEMENTS = List.of(
-        HudEditorScreen.WATERMARK,
-        HudEditorScreen.MACRO,
-        HudEditorScreen.SAVED_GUI,
-        HudEditorScreen.TPS,
-        HudEditorScreen.HUD_LIST
-    );
 
     public static String addonToken = "";
     public static String addonApiBaseUrl = "https://dupersunited-server.dupers.wtf";
@@ -60,15 +52,17 @@ public class ConfigManager {
         root.addProperty("addonWsBaseUrl", addonWsBaseUrl);
         root.add("modSettings", ModSettings.writeJson());
 
-        JsonObject hudObj = new JsonObject();
-        for (HudElement el : HUD_ELEMENTS) {
+        JsonArray hud = new JsonArray();
+        for (HudElement el : HudElement.elements()) {
             JsonObject pos = new JsonObject();
+            pos.addProperty("id", el.id);
             pos.addProperty("x", el.x);
             pos.addProperty("y", el.y);
             pos.addProperty("scale", el.scale);
-            hudObj.add(el.id, pos);
+            pos.addProperty("rightAligned", el.rightAligned);
+            hud.add(pos);
         }
-        root.add("hud", hudObj);
+        root.add("hud", hud);
 
         JsonObject moduleObj = new JsonObject();
         for (Module module : MainClient.MODULE_MANAGER.modules()) {
@@ -148,20 +142,7 @@ public class ConfigManager {
                 addonWsBaseUrl = root.get("addonWsBaseUrl").getAsString().trim();
             }
 
-            if (root.has("hud")) {
-                JsonObject hudObj = root.getAsJsonObject("hud");
-                for (HudElement el : HUD_ELEMENTS) {
-                    if (!hudObj.has(el.id)) continue;
-                    JsonObject pos = hudObj.remove(el.id).getAsJsonObject();
-                    if (pos.has("x")) el.x = pos.get("x").getAsInt();
-                    if (pos.has("y")) el.y = pos.get("y").getAsInt();
-                    if (pos.has("scale")) el.scale = pos.get("scale").getAsFloat();
-                }
-
-                if (!hudObj.isEmpty()) {
-                    unregisteredData.add("hud", hudObj.deepCopy());
-                }
-            }
+            loadHud(root.get("hud"));
 
             boolean backwardsCompat = !root.has("modules");
             JsonObject modulesObj = backwardsCompat ? root : root.getAsJsonObject("modules");
@@ -240,5 +221,45 @@ public class ConfigManager {
                 });
             }
         });
+    }
+
+    private static void loadHud(JsonElement hud) {
+        List<HudElement> layout = new ArrayList<>();
+        if (hud != null && hud.isJsonArray()) {
+            for (JsonElement entry : hud.getAsJsonArray()) {
+                if (!entry.isJsonObject()) continue;
+                JsonObject pos = entry.getAsJsonObject();
+                if (!pos.has("id") || !pos.get("id").isJsonPrimitive()) continue;
+                String id = pos.get("id").getAsString();
+                layout.add(readHudPosition(new HudElement(id, 4, 4), pos));
+            }
+        } else {
+            for (HudElement el : HudElement.defaults()) {
+                JsonElement pos = hud != null && hud.isJsonObject() ? hud.getAsJsonObject().get(el.id) : null;
+                layout.add(pos != null && pos.isJsonObject() ? readHudPosition(el, pos.getAsJsonObject()) : el);
+            }
+            if (hud != null && hud.isJsonObject()) {
+                hud.getAsJsonObject().asMap().forEach((id, pos) -> {
+                    if (!HudElement.TYPES.contains(id) && pos.isJsonObject()) {
+                        layout.add(readHudPosition(new HudElement(id, 4, 4), pos.getAsJsonObject()));
+                    }
+                });
+            }
+        }
+        HudElement.setElements(layout);
+    }
+
+    private static HudElement readHudPosition(HudElement el, JsonObject pos) {
+        try {
+            if (pos.has("x")) el.x = pos.get("x").getAsInt();
+            if (pos.has("y")) el.y = pos.get("y").getAsInt();
+            if (pos.has("scale")) {
+                float scale = pos.get("scale").getAsFloat();
+                if (Float.isFinite(scale) && scale > 0) el.scale = scale;
+            }
+            if (pos.has("rightAligned")) el.rightAligned = pos.get("rightAligned").getAsBoolean();
+        } catch (IllegalStateException | UnsupportedOperationException | NumberFormatException ignored) {
+        }
+        return el;
     }
 }

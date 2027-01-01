@@ -41,92 +41,91 @@ public final class HudOverlay {
             if (mc.player == null || mc.gui.hud.isHidden() || PanicModule.isActive()) return;
             ServerInviteManager.render(graphics);
 
-            WatermarkModule watermarkMod = MainClient.MODULE_MANAGER.getModule(WatermarkModule.class);
-            if (watermarkMod != null && watermarkMod.isEnabled()) {
-                drawScaled(graphics, HudEditorScreen.WATERMARK, () -> {
-                    String text = watermarkMod.watermarkText.getValue().replace("&", "§");
-                    int xOff = HudEditorScreen.WATERMARK.rightAligned ? HudEditorScreen.WATERMARK.getW() - mc.font.width(text) : 0;
-                    graphics.text(mc.font, text, xOff, 0, 0xFFFFFFFF, true);
-                });
+            for (HudElement el : HudElement.elements()) {
+                drawScaled(graphics, el, () -> drawElement(graphics, el));
             }
+        });
+    }
 
-            MacroGuiSettingsModule macroSettings = MainClient.MODULE_MANAGER.getModule(MacroGuiSettingsModule.class);
-            boolean macroRunning = MacroManager.isRunning();
-            if (macroRunning || (macroSettings != null && macroSettings.alwaysShowHudSetting.getValue())) {
-                drawScaled(graphics, HudEditorScreen.MACRO, () -> {
-                    Component l1 = Component.literal("Active GUI Macro").withStyle(ChatFormatting.LIGHT_PURPLE);
-                    Component l2 = macroRunning
-                        ? Component.literal("> ").withStyle(ChatFormatting.DARK_GRAY)
-                        .append(Component.literal(MacroManager.getRunningName()).withStyle(ChatFormatting.DARK_PURPLE))
-                        : Component.literal("> None").withStyle(ChatFormatting.DARK_GRAY);
-
-                    int xO1 = HudEditorScreen.MACRO.rightAligned ? HudEditorScreen.MACRO.getW() - mc.font.width(l1) : 0;
-                    int xO2 = HudEditorScreen.MACRO.rightAligned ? HudEditorScreen.MACRO.getW() - mc.font.width(l2) : 0;
-
-                    graphics.text(mc.font, l1, xO1, 0, 0xFFFFFFFF, true);
-                    graphics.text(mc.font, l2, xO2, 12, 0xFFFFFFFF, true);
-                });
+    private static void drawElement(GuiGraphicsExtractor graphics, HudElement el) {
+        switch (el.id) {
+            case "Watermark" -> {
+                WatermarkModule watermarkMod = MainClient.MODULE_MANAGER.getModule(WatermarkModule.class);
+                if (watermarkMod == null || !watermarkMod.isEnabled()) return;
+                String text = watermarkMod.watermarkText.getValue().replace("&", "§");
+                graphics.text(mc.font, text, textX(el, mc.font.width(text)), 0, 0xFFFFFFFF, true);
             }
+            case "Macro" -> {
+                MacroGuiSettingsModule macroSettings = MainClient.MODULE_MANAGER.getModule(MacroGuiSettingsModule.class);
+                boolean macroRunning = MacroManager.isRunning();
+                if (!macroRunning && (macroSettings == null || !macroSettings.alwaysShowHudSetting.getValue())) return;
+                Component l1 = Component.literal("Active GUI Macro").withStyle(ChatFormatting.LIGHT_PURPLE);
+                Component l2 = macroRunning
+                    ? Component.literal("> ").withStyle(ChatFormatting.DARK_GRAY)
+                    .append(Component.literal(MacroManager.getRunningName()).withStyle(ChatFormatting.DARK_PURPLE))
+                    : Component.literal("> None").withStyle(ChatFormatting.DARK_GRAY);
 
-            if (SaveGuiManager.savedScreen != null) {
-                drawScaled(graphics, HudEditorScreen.SAVED_GUI, () -> {
-                    Component line1 = Component.literal("Saved GUI").withStyle(ChatFormatting.LIGHT_PURPLE);
-
-                    Component line2 = Component.literal("> ").withStyle(ChatFormatting.DARK_GRAY)
-                        .append(Component.literal(SaveGuiManager.guiName)
-                            .withStyle(SaveGuiManager.deadGui ? ChatFormatting.RED : ChatFormatting.DARK_GREEN))
-                        .append(SaveGuiManager.deadGui
-                            ? Component.literal(" (clientside only)").withStyle(ChatFormatting.RED)
-                            : Component.empty());
-
-                    int xOff1 = HudEditorScreen.SAVED_GUI.rightAligned ? HudEditorScreen.SAVED_GUI.getW() - mc.font.width(line1) : 0;
-                    int xOff2 = HudEditorScreen.SAVED_GUI.rightAligned ? HudEditorScreen.SAVED_GUI.getW() - mc.font.width(line2) : 0;
-
-                    graphics.text(mc.font, line1, xOff1, 0, 0xFFFFFFFF, true);
-                    graphics.text(mc.font, line2, xOff2, 12, 0xFFFFFFFF, true);
-                });
+                graphics.text(mc.font, l1, textX(el, mc.font.width(l1)), 0, 0xFFFFFFFF, true);
+                graphics.text(mc.font, l2, textX(el, mc.font.width(l2)), 12, 0xFFFFFFFF, true);
             }
+            case "Saved GUI" -> {
+                if (SaveGuiManager.savedScreen == null) return;
+                Component line1 = Component.literal("Saved GUI").withStyle(ChatFormatting.LIGHT_PURPLE);
+                Component line2 = Component.literal("> ").withStyle(ChatFormatting.DARK_GRAY)
+                    .append(Component.literal(SaveGuiManager.guiName)
+                        .withStyle(SaveGuiManager.deadGui ? ChatFormatting.RED : ChatFormatting.DARK_GREEN))
+                    .append(SaveGuiManager.deadGui
+                        ? Component.literal(" (clientside only)").withStyle(ChatFormatting.RED)
+                        : Component.empty());
 
-            if (MainClient.MODULE_MANAGER.isEnabled(TpsCounterModule.class)) {
-                if (lastPacketTime == -1) return;
+                graphics.text(mc.font, line1, textX(el, mc.font.width(line1)), 0, 0xFFFFFFFF, true);
+                graphics.text(mc.font, line2, textX(el, mc.font.width(line2)), 12, 0xFFFFFFFF, true);
+            }
+            case "TPS Counter" -> {
+                if (!MainClient.MODULE_MANAGER.isEnabled(TpsCounterModule.class) || lastPacketTime == -1) return;
                 long timeSinceUpdate = System.currentTimeMillis() - lastPacketTime;
                 double seconds = timeSinceUpdate / 1000.0;
 
                 Component text = (seconds > 10.0)
-                    ? Component.literal("Server TPS: ").withStyle(ChatFormatting.LIGHT_PURPLE)
+                    ? Component.literal("TPS: ").withStyle(ChatFormatting.LIGHT_PURPLE)
                     .append(Component.literal("FROZEN").withStyle(ChatFormatting.RED, ChatFormatting.BOLD))
                     .append(Component.literal(" (").withStyle(ChatFormatting.GRAY))
                     .append(Component.literal(String.format("%.1fs", seconds)).withStyle(ChatFormatting.WHITE))
                     .append(Component.literal(")").withStyle(ChatFormatting.GRAY))
-                    : Component.literal("Server TPS: ").withStyle(ChatFormatting.LIGHT_PURPLE)
+                    : Component.literal("TPS: ").withStyle(ChatFormatting.LIGHT_PURPLE)
                     .append(Component.literal(String.format("%.1f", tps)).withStyle(getTpsColorCode(tps)));
 
-                drawScaled(graphics, HudEditorScreen.TPS, () -> {
-                    int xOff = HudEditorScreen.TPS.rightAligned ? HudEditorScreen.TPS.getW() - mc.font.width(text) : 0;
-                    graphics.text(mc.font, text, xOff, 0, 0xFFFFFFFF, true);
-                });
+                graphics.text(mc.font, text, textX(el, mc.font.width(text)), 0, 0xFFFFFFFF, true);
             }
-
-            HudModule hudModule = MainClient.MODULE_MANAGER.getModule(HudModule.class);
-            if (hudModule != null && hudModule.isEnabled()) {
-                drawScaled(graphics, HudEditorScreen.HUD_LIST, () -> {
-                    int i = 0;
-                    for (Module module : MainClient.MODULE_MANAGER.modules()) {
-                        //yo if you see this fuck you litten this is the correct way to do it bro trust me
-                        if (!hudModule.renderSetting.getValue() && module.getCategory().equals(Category.render)) continue;
-                        if (!hudModule.miscSetting.getValue() && module.getCategory().equals(Category.misc)) continue;
-                        if (!hudModule.glitchaSetting.getValue() && module.getCategory().equals(Category.glitcha)) continue;
-                        //   if (!hudModule.exploitSetting.getValue() && module.getCategory().equals(Category.exploit)) continue;
-
-                        if (module.isEnabled()) {
-                            Component name = Component.literal(module.getName()).withStyle(ChatFormatting.LIGHT_PURPLE);//TODO: MAKE THIS CUSTOMIZABLE BY USER
-                            int xOff = HudEditorScreen.HUD_LIST.rightAligned ? HudEditorScreen.HUD_LIST.getW() - mc.font.width(name) : 0;
-                            graphics.text(mc.font, name, xOff, i * 12, 0xFFFFFFFF, true);
-                            i++;
-                        }
-                    }
-                });
+            case "Ping" -> {
+                String text = pingText();
+                graphics.text(mc.font, text, textX(el, mc.font.width(text)), 0, 0xFFFFFFFF, true);
             }
-        });
+            case "HUD" -> {
+                HudModule hudModule = MainClient.MODULE_MANAGER.getModule(HudModule.class);
+                if (hudModule == null || !hudModule.isEnabled()) return;
+                int i = 0;
+                for (Module module : MainClient.MODULE_MANAGER.modules()) {
+                    if (!hudModule.renderSetting.getValue() && module.getCategory().equals(Category.render)) continue;
+                    if (!hudModule.miscSetting.getValue() && module.getCategory().equals(Category.misc)) continue;
+                    if (!hudModule.glitchaSetting.getValue() && module.getCategory().equals(Category.glitcha)) continue;
+                    if (!module.isEnabled()) continue;
+
+                    Component name = Component.literal(module.getName()).withStyle(ChatFormatting.LIGHT_PURPLE);
+                    graphics.text(mc.font, name, textX(el, mc.font.width(name)), i * 12, 0xFFFFFFFF, true);
+                    i++;
+                }
+            }
+        }
+    }
+
+    private static int textX(HudElement el, int textWidth) {
+        return el.rightAligned ? HudElement.BASE_W - textWidth : 0;
+    }
+
+    static String pingText() {
+        var connection = mc.getConnection();
+        var info = connection == null || mc.player == null ? null : connection.getPlayerInfo(mc.player.getUUID());
+        return ChatFormatting.LIGHT_PURPLE + "Ping: " + (info == null ? "--" : info.getLatency() + " ms");
     }
 }
