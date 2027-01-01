@@ -6,14 +6,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import wtf.dupers.dupersunited.features.ConfigManager;
-import wtf.dupers.dupersunited.MainClient;
-import wtf.dupers.dupersunited.features.glitchutils.SaveGuiManager;
-import wtf.dupers.dupersunited.features.macrogui.MacroManager;
-import wtf.dupers.dupersunited.features.screens.TPSDisplay;
 import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
-import wtf.dupers.dupersunited.modules.glitcha.TpsCounterModule;
-import wtf.dupers.dupersunited.modules.render.HudModule;
-import wtf.dupers.dupersunited.modules.render.WatermarkModule;
 
 import java.util.List;
 
@@ -21,18 +14,22 @@ public class HudEditorScreen extends DuScreen {
 
     private static final int GRID = 4;
     private static final float SCALE_STEP = 0.25f;
-    private static final float SCALE_MIN  = 0.5f;
-    private static final float SCALE_MAX  = 4.0f;
+    private static final float SCALE_MIN = 0.5f;
+    private static final float SCALE_MAX = 4.0f;
     private static final int RESET_W = 80;
     private static final int RESET_H = 12;
     private static final int MENU_W = 100;
     private static final int MENU_ROW_H = 13;
 
-    private HudElement dragging = null;
-    private int offX, offY;
+    private HudElement dragging;
+    private int offX;
+    private int offY;
     private List<String> menu = List.of();
     private HudElement menuTarget;
-    private int menuX, menuY, addX, addY;
+    private int menuX;
+    private int menuY;
+    private int addX;
+    private int addY;
 
     public HudEditorScreen(Screen parent) {
         super(Component.literal("HUD Editor"), parent, null);
@@ -46,7 +43,7 @@ public class HudEditorScreen extends DuScreen {
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         graphics.fill(0, 0, width, height, 0x80000000);
 
-        for (HudElement el : HudElement.elements()) {
+        for (HudElement el : HudManager.elements()) {
             int sx = el.getScreenX(width);
             int w = el.getW();
             int h = el.getH();
@@ -63,7 +60,7 @@ public class HudEditorScreen extends DuScreen {
             matrices.pushMatrix();
             matrices.translate((float) sx + 2.0f, (float) el.y + 1.0f);
             matrices.scale(el.scale, el.scale);
-            graphics.text(font, getPreview(el), 0, 0, 0xFFFFFFFF, true);
+            graphics.text(font, el.preview(), 0, 0, 0xFFFFFFFF, true);
             matrices.popMatrix();
 
             if (hovered) {
@@ -76,9 +73,16 @@ public class HudEditorScreen extends DuScreen {
 
         int btnX = width / 2 - RESET_W / 2;
         int btnY = height - 28;
-        boolean btnHovered = mouseX >= btnX && mouseX <= btnX + RESET_W && mouseY >= btnY && mouseY <= btnY + RESET_H;
+        boolean btnHovered = mouseX >= btnX && mouseX <= btnX + RESET_W
+            && mouseY >= btnY && mouseY <= btnY + RESET_H;
         graphics.fill(btnX, btnY, btnX + RESET_W, btnY + RESET_H, btnHovered ? 0xFFAA0000 : 0xFF880000);
-        graphics.centeredText(font, Component.literal("Reset HUD").withStyle(ChatFormatting.RED), btnX + RESET_W / 2, btnY + 2, 0xFFFFFFFF);
+        graphics.centeredText(
+            font,
+            Component.literal("Reset HUD").withStyle(ChatFormatting.RED),
+            btnX + RESET_W / 2,
+            btnY + 2,
+            0xFFFFFFFF
+        );
 
         graphics.centeredText(font,
             Component.literal("Drag to move  |  ").withStyle(ChatFormatting.GRAY)
@@ -99,10 +103,15 @@ public class HudEditorScreen extends DuScreen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (!menu.isEmpty()) return true;
-        for (HudElement el : HudElement.elements().reversed()) {
+        if (!menu.isEmpty()) {
+            return true;
+        }
+        for (HudElement el : HudManager.elements().reversed()) {
             if (el.isHovered(mouseX, mouseY, width)) {
-                el.scale = Math.max(SCALE_MIN, Math.min(SCALE_MAX, el.scale + (float) verticalAmount * SCALE_STEP));
+                el.scale = Math.max(
+                    SCALE_MIN,
+                    Math.min(SCALE_MAX, el.scale + (float) verticalAmount * SCALE_STEP)
+                );
                 return true;
             }
         }
@@ -110,7 +119,10 @@ public class HudEditorScreen extends DuScreen {
     }
 
     private int menuRow(double x, double y) {
-        if (x < menuX || x >= menuX + MENU_W || y < menuY || y >= menuY + menu.size() * MENU_ROW_H) return -1;
+        if (x < menuX || x >= menuX + MENU_W
+            || y < menuY || y >= menuY + menu.size() * MENU_ROW_H) {
+            return -1;
+        }
         return (int) (y - menuY) / MENU_ROW_H;
     }
 
@@ -120,24 +132,33 @@ public class HudEditorScreen extends DuScreen {
             int row = menuRow(click.x(), click.y());
             if (click.button() == 0 && row >= 0) {
                 if (menuTarget != null) {
-                    HudElement.elements().remove(menuTarget);
+                    HudManager.elements().remove(menuTarget);
                 } else {
-                    HudElement.elements().add(new HudElement(menu.get(row), addX, addY));
+                    HudElement element = HudManager.create(menu.get(row), addX, addY);
+                    if (element != null) {
+                        HudManager.elements().add(element);
+                    }
                 }
             }
             menu = List.of();
             menuTarget = null;
-            if (click.button() != 1) return true;
+            if (click.button() != 1) {
+                return true;
+            }
         }
-        if (super.mouseClicked(click, bl)) return true;
+        if (super.mouseClicked(click, bl)) {
+            return true;
+        }
         if (click.button() == 1) {
-            for (HudElement el : HudElement.elements().reversed()) {
+            for (HudElement el : HudManager.elements().reversed()) {
                 if (el.isHovered(click.x(), click.y(), width)) {
                     menuTarget = el;
                     break;
                 }
             }
-            menu = menuTarget == null ? HudElement.TYPES : List.of("Delete element");
+            menu = menuTarget == null
+                ? HudManager.types()
+                : List.of("Delete element");
             menuX = Math.max(0, Math.min((int) click.x(), width - MENU_W));
             menuY = Math.max(0, Math.min((int) click.y(), height - menu.size() * MENU_ROW_H));
             addX = Math.max(0, Math.min(snap((int) click.x()), width - HudElement.BASE_W));
@@ -147,12 +168,13 @@ public class HudEditorScreen extends DuScreen {
         if (click.button() == 0) {
             int btnX = width / 2 - RESET_W / 2;
             int btnY = height - 28;
-            if (click.x() >= btnX && click.x() <= btnX + RESET_W && click.y() >= btnY && click.y() <= btnY + RESET_H) {
-                HudElement.setElements(HudElement.defaults());
+            if (click.x() >= btnX && click.x() <= btnX + RESET_W
+                && click.y() >= btnY && click.y() <= btnY + RESET_H) {
+                HudManager.reset();
                 return true;
             }
 
-            for (HudElement el : HudElement.elements().reversed()) {
+            for (HudElement el : HudManager.elements().reversed()) {
                 if (el.isHovered(click.x(), click.y(), width)) {
                     dragging = el;
                     int screenX = el.getScreenX(width);
@@ -193,31 +215,6 @@ public class HudEditorScreen extends DuScreen {
             dragging = null;
         }
         return super.mouseReleased(click);
-    }
-
-    private String getPreview(HudElement el) {
-        switch (el.id) {
-            case "Watermark": {
-                WatermarkModule wm = MainClient.MODULE_MANAGER.getModule(WatermarkModule.class);
-                return (wm != null && wm.isEnabled()) ? wm.watermarkText.getValue().replace('&', '§') : ChatFormatting.GRAY + "Watermark " + ChatFormatting.DARK_GRAY + "(disabled)";
-            }
-            case "Macro": {
-                return MacroManager.isRunning() ? ChatFormatting.LIGHT_PURPLE + "Active Macro: " + ChatFormatting.DARK_PURPLE + MacroManager.getRunningName() : ChatFormatting.LIGHT_PURPLE + "Active GUI Macro";
-            }
-            case "Saved GUI": {
-                return (SaveGuiManager.savedScreen != null) ? ChatFormatting.LIGHT_PURPLE + "Saved: " + (SaveGuiManager.deadGui ? ChatFormatting.RED : ChatFormatting.DARK_AQUA) + SaveGuiManager.guiName : ChatFormatting.LIGHT_PURPLE + "Saved GUI";
-            }
-            case "TPS Counter": {
-                if (!MainClient.MODULE_MANAGER.isEnabled(TpsCounterModule.class)) return ChatFormatting.GRAY + "TPS Counter " + ChatFormatting.DARK_GRAY + "(disabled)";
-                if (TPSDisplay.lastPacketTime == -1) return ChatFormatting.LIGHT_PURPLE + "TPS: " + ChatFormatting.GRAY + "--";
-                return String.format("%sTPS: %s%.1f", ChatFormatting.LIGHT_PURPLE, TPSDisplay.getTpsColorCode(TPSDisplay.tps), TPSDisplay.tps);
-            }
-            case "Ping": return HudOverlay.pingText();
-            case "HUD": {
-                return !MainClient.MODULE_MANAGER.isEnabled(HudModule.class) ? ChatFormatting.GRAY + "Module List " + ChatFormatting.DARK_GRAY + "(disabled)" : ChatFormatting.LIGHT_PURPLE + "Module List";
-            }
-            default: return el.id;
-        }
     }
 
     @Override

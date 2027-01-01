@@ -1,45 +1,39 @@
 package wtf.dupers.dupersunited.features.screens.hud;
 
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-public class HudElement {
-    public static final List<String> TYPES = List.of("Watermark", "Macro", "Saved GUI", "TPS Counter", "HUD", "Ping");
-    private static volatile List<HudElement> elements = new CopyOnWriteArrayList<>(defaults());
-
-    public static List<HudElement> elements() {
-        return elements;
-    }
-
-    public static void setElements(List<HudElement> layout) {
-        elements = new CopyOnWriteArrayList<>(layout);
-    }
-
-    public static List<HudElement> defaults() {
-        return List.of(new HudElement("Watermark", 4, 4), new HudElement("Macro", 4, 21),
-            new HudElement("Saved GUI", 4, 69), new HudElement("TPS Counter", 4, 93), new HudElement("HUD", 4, 117));
-    }
-
+public abstract class HudElement {
     public final String id;
-    public int x, y;
+    public int x;
+    public int y;
     public float scale = 1.0f;
     public boolean rightAligned = false;
 
-    static final int BASE_W = 120;
-    static final int BASE_H = 10;
+    public static final int BASE_W = 120;
+    public static final int BASE_H = 10;
 
-    public HudElement(String id, int x, int y) {
+    protected HudElement(String id, int x, int y) {
         this.id = id;
         this.x = x;
         this.y = y;
     }
 
+    public abstract void render(GuiGraphicsExtractor graphics);
+
+    public abstract String preview();
+
+    public abstract HudElement at(int x, int y);
+
+    public boolean enabledByDefault() {
+        return true;
+    }
+
     public int getW() {
-        return (int)(BASE_W * scale);
+        return (int) (BASE_W * scale);
     }
 
     public int getH() {
-        return (int)(BASE_H * scale);
+        return (int) (BASE_H * scale);
     }
 
     public int getScreenX(int screenWidth) {
