@@ -5,6 +5,7 @@ import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.SharedVariables;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
 import wtf.dupers.dupersunited.features.screens.hud.HudElement;
+import wtf.dupers.dupersunited.features.screens.hud.HudManager;
 import wtf.dupers.dupersunited.api.keybind.Keybind;
 import wtf.dupers.dupersunited.keybinds.KeybindManager;
 import wtf.dupers.dupersunited.api.module.Module;
@@ -53,7 +54,7 @@ public class ConfigManager {
         root.add("modSettings", ModSettings.writeJson());
 
         JsonArray hud = new JsonArray();
-        for (HudElement el : HudElement.elements()) {
+        for (HudElement el : HudManager.elements()) {
             JsonObject pos = new JsonObject();
             pos.addProperty("id", el.id);
             pos.addProperty("x", el.x);
@@ -126,6 +127,10 @@ public class ConfigManager {
 
     public static CompletableFuture<Void> load() {
         return AsyncConfigs.load(JsonObject.class, CONFIG_FILE, "config").thenAccept(root -> {
+            if (root == null) {
+                loadHud(null);
+                return;
+            }
             if (root.has("firstLaunch")) {
                 firstLaunch = root.get("firstLaunch").getAsBoolean();
             }
@@ -227,37 +232,54 @@ public class ConfigManager {
         List<HudElement> layout = new ArrayList<>();
         if (hud != null && hud.isJsonArray()) {
             for (JsonElement entry : hud.getAsJsonArray()) {
-                if (!entry.isJsonObject()) continue;
+                if (!entry.isJsonObject()) {
+                    continue;
+                }
                 JsonObject pos = entry.getAsJsonObject();
-                if (!pos.has("id") || !pos.get("id").isJsonPrimitive()) continue;
+                if (!pos.has("id") || !pos.get("id").isJsonPrimitive()) {
+                    continue;
+                }
                 String id = pos.get("id").getAsString();
-                layout.add(readHudPosition(new HudElement(id, 4, 4), pos));
+                HudElement element = HudManager.create(id, 4, 4);
+                if (element != null) {
+                    layout.add(readHudPosition(element, pos));
+                }
             }
         } else {
-            for (HudElement el : HudElement.defaults()) {
-                JsonElement pos = hud != null && hud.isJsonObject() ? hud.getAsJsonObject().get(el.id) : null;
-                layout.add(pos != null && pos.isJsonObject() ? readHudPosition(el, pos.getAsJsonObject()) : el);
-            }
             if (hud != null && hud.isJsonObject()) {
                 hud.getAsJsonObject().asMap().forEach((id, pos) -> {
-                    if (!HudElement.TYPES.contains(id) && pos.isJsonObject()) {
-                        layout.add(readHudPosition(new HudElement(id, 4, 4), pos.getAsJsonObject()));
+                    HudElement element = HudManager.create(id, 4, 4);
+                    if (element != null && pos.isJsonObject()) {
+                        layout.add(readHudPosition(element, pos.getAsJsonObject()));
                     }
                 });
             }
+            for (HudElement defaultElement : HudManager.defaults()) {
+                if (layout.stream().noneMatch(element -> element.id.equals(defaultElement.id))) {
+                    layout.add(defaultElement);
+                }
+            }
         }
-        HudElement.setElements(layout);
+        HudManager.setElements(layout);
     }
 
     private static HudElement readHudPosition(HudElement el, JsonObject pos) {
         try {
-            if (pos.has("x")) el.x = pos.get("x").getAsInt();
-            if (pos.has("y")) el.y = pos.get("y").getAsInt();
+            if (pos.has("x")) {
+                el.x = pos.get("x").getAsInt();
+            }
+            if (pos.has("y")) {
+                el.y = pos.get("y").getAsInt();
+            }
             if (pos.has("scale")) {
                 float scale = pos.get("scale").getAsFloat();
-                if (Float.isFinite(scale) && scale > 0) el.scale = scale;
+                if (Float.isFinite(scale) && scale > 0) {
+                    el.scale = scale;
+                }
             }
-            if (pos.has("rightAligned")) el.rightAligned = pos.get("rightAligned").getAsBoolean();
+            if (pos.has("rightAligned")) {
+                el.rightAligned = pos.get("rightAligned").getAsBoolean();
+            }
         } catch (IllegalStateException | UnsupportedOperationException | NumberFormatException ignored) {
         }
         return el;
