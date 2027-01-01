@@ -61,6 +61,15 @@ public class ConfigManager {
             pos.addProperty("y", el.y);
             pos.addProperty("scale", el.scale);
             pos.addProperty("rightAligned", el.rightAligned);
+            JsonObject settings = new JsonObject();
+            for (var setting : el.settings()) {
+                if (setting.shouldSaveConfig()) {
+                    settings.add(setting.getName(), setting.writeJson());
+                }
+            }
+            if (!settings.isEmpty()) {
+                pos.add("settings", settings);
+            }
             hud.add(pos);
         }
         root.add("hud", hud);
@@ -281,6 +290,14 @@ public class ConfigManager {
                 el.rightAligned = pos.get("rightAligned").getAsBoolean();
             }
         } catch (IllegalStateException | UnsupportedOperationException | NumberFormatException ignored) {
+        }
+        if (pos.get("settings") instanceof JsonObject settings) {
+            for (var setting : el.settings()) {
+                JsonElement value = settings.get(setting.getName());
+                if (setting.shouldSaveConfig() && value instanceof JsonPrimitive primitive && primitive.isBoolean()) {
+                    setting.readJson(primitive);
+                }
+            }
         }
         return el;
     }

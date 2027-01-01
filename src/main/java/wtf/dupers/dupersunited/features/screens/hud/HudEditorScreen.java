@@ -5,9 +5,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import wtf.dupers.dupersunited.api.module.settings.BooleanSetting;
 import wtf.dupers.dupersunited.features.ConfigManager;
 import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class HudEditorScreen extends DuScreen {
@@ -25,7 +27,9 @@ public class HudEditorScreen extends DuScreen {
     private int offX;
     private int offY;
     private List<String> menu = List.of();
+    private List<BooleanSetting> menuSettings = List.of();
     private HudElement menuTarget;
+    private int menuWidth;
     private int menuX;
     private int menuY;
     private int addX;
@@ -60,7 +64,7 @@ public class HudEditorScreen extends DuScreen {
             matrices.pushMatrix();
             matrices.translate((float) sx + 2.0f, (float) el.y + 1.0f);
             matrices.scale(el.scale, el.scale);
-            graphics.text(font, el.preview(), 0, 0, 0xFFFFFFFF, true);
+            graphics.text(font, el.preview(), 0, 0, 0xFFFFFFFF, el.hasTextShadow());
             matrices.popMatrix();
 
             if (hovered) {
@@ -87,7 +91,7 @@ public class HudEditorScreen extends DuScreen {
         graphics.centeredText(font,
             Component.literal("Drag to move  |  ").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal("Scroll").withStyle(ChatFormatting.LIGHT_PURPLE))
-                .append(Component.literal(" to resize  |  Right-click to add/remove  |  ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(" to resize  |  Right-click for options  |  ").withStyle(ChatFormatting.GRAY))
                 .append(Component.literal("ESC").withStyle(ChatFormatting.RED))
                 .append(Component.literal(" to close").withStyle(ChatFormatting.GRAY)),
             width / 2, height - 14, 0xFFFFFFFF);
@@ -96,8 +100,8 @@ public class HudEditorScreen extends DuScreen {
         for (int i = 0; i < menu.size(); i++) {
             int y = menuY + i * MENU_ROW_H;
             int color = menuRow(mouseX, mouseY) == i ? 0xFF5E3863 : 0xFF262228;
-            graphics.fill(menuX, y, menuX + MENU_W, y + MENU_ROW_H, color);
-            graphics.text(font, menu.get(i), menuX + 4, y + 2, 0xFFFFFFFF, true);
+            graphics.fill(menuX, y, menuX + menuWidth, y + MENU_ROW_H, color);
+            graphics.text(font, font.plainSubstrByWidth(menu.get(i), menuWidth - 8), menuX + 4, y + 2, 0xFFFFFFFF, true);
         }
     }
 
@@ -119,7 +123,7 @@ public class HudEditorScreen extends DuScreen {
     }
 
     private int menuRow(double x, double y) {
-        if (x < menuX || x >= menuX + MENU_W
+        if (x < menuX || x >= menuX + menuWidth
             || y < menuY || y >= menuY + menu.size() * MENU_ROW_H) {
             return -1;
         }
@@ -132,7 +136,11 @@ public class HudEditorScreen extends DuScreen {
             int row = menuRow(click.x(), click.y());
             if (click.button() == 0 && row >= 0) {
                 if (menuTarget != null) {
-                    HudManager.elements().remove(menuTarget);
+                    if (row == menuSettings.size()) {
+                        HudManager.elements().remove(menuTarget);
+                    } else {
+                        menuSettings.get(row).toggle();
+                    }
                 } else {
                     HudElement element = HudManager.create(menu.get(row), addX, addY);
                     if (element != null) {
@@ -141,6 +149,7 @@ public class HudEditorScreen extends DuScreen {
                 }
             }
             menu = List.of();
+            menuSettings = List.of();
             menuTarget = null;
             if (click.button() != 1) {
                 return true;
@@ -156,10 +165,18 @@ public class HudEditorScreen extends DuScreen {
                     break;
                 }
             }
-            menu = menuTarget == null
-                ? HudManager.types()
-                : List.of("Delete element");
-            menuX = Math.max(0, Math.min((int) click.x(), width - MENU_W));
+            if (menuTarget == null) {
+                menu = HudManager.types();
+            } else {
+                menuSettings = menuTarget.settings().stream().filter(s -> s.visible.getAsBoolean()).toList();
+                menu = new ArrayList<>();
+                for (BooleanSetting setting : menuSettings) {
+                    menu.add(setting.getName() + ": " + (setting.getValue() ? "On" : "Off"));
+                }
+                menu.add("Delete element");
+            }
+            menuWidth = Math.min(width, Math.max(MENU_W, menu.stream().mapToInt(font::width).max().orElse(0) + 8));
+            menuX = Math.max(0, Math.min((int) click.x(), width - menuWidth));
             menuY = Math.max(0, Math.min((int) click.y(), height - menu.size() * MENU_ROW_H));
             addX = Math.max(0, Math.min(snap((int) click.x()), width - HudElement.BASE_W));
             addY = Math.max(0, Math.min(snap((int) click.y()), height - 28 - HudElement.BASE_H));

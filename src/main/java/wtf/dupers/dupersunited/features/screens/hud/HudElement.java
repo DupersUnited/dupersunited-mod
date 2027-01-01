@@ -1,6 +1,9 @@
 package wtf.dupers.dupersunited.features.screens.hud;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import wtf.dupers.dupersunited.api.module.settings.BooleanSetting;
+
+import java.util.List;
 
 public abstract class HudElement {
     public final String id;
@@ -23,6 +26,14 @@ public abstract class HudElement {
     public abstract String preview();
 
     public abstract HudElement at(int x, int y);
+
+    public List<BooleanSetting> settings() {
+        return List.of();
+    }
+
+    public boolean hasTextShadow() {
+        return true;
+    }
 
     public boolean enabledByDefault() {
         return true;
