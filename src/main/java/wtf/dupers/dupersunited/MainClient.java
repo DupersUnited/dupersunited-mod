@@ -16,6 +16,12 @@ import wtf.dupers.dupersunited.features.auth.*;
 import wtf.dupers.dupersunited.features.macros.Macros;
 import wtf.dupers.dupersunited.features.proxies.*;
 import wtf.dupers.dupersunited.features.screens.hud.HudOverlay;
+import wtf.dupers.dupersunited.features.screens.hud.HudManager;
+import wtf.dupers.dupersunited.features.screens.hud.WatermarkHud;
+import wtf.dupers.dupersunited.features.screens.hud.MacroHud;
+import wtf.dupers.dupersunited.features.screens.hud.SavedGuiHud;
+import wtf.dupers.dupersunited.features.screens.hud.ModuleListHud;
+import wtf.dupers.dupersunited.features.screens.hud.PingHud;
 import wtf.dupers.dupersunited.features.screens.mainmenu.*;
 import wtf.dupers.dupersunited.features.screens.mainmenu.alerts.*;
 import wtf.dupers.dupersunited.keybinds.*;
@@ -72,7 +78,6 @@ public class MainClient implements ModInitializer {
             new AutoSignModule(),
             new NickModule(),
             new GuiUtilsModule(),
-            new TpsCounterModule(),
             new FreeLookModule(),
             new FreecamModule(),
             new WarnUnsafeModule(),
@@ -181,6 +186,13 @@ public class MainClient implements ModInitializer {
             LOGGER.error("Proxy config init failed! Err:", e);
             return null;
         });
+
+        HudManager.register(new WatermarkHud());
+        HudManager.register(new MacroHud());
+        HudManager.register(new SavedGuiHud());
+        HudManager.register(new ModuleListHud());
+        HudManager.register(new PingHud());
+        HudManager.reset();
 
         CompletableFuture<Void> configLoadTask = CompletableFuture.allOf(
             proxyConfigTask,
