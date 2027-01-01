@@ -7,6 +7,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import wtf.dupers.dupersunited.api.module.settings.BindSetting;
 import wtf.dupers.dupersunited.features.chatmacros.*;
 import org.lwjgl.glfw.GLFW;
 import wtf.dupers.dupersunited.features.chatmacros.ChatMacro;
@@ -260,8 +261,7 @@ public class ChatMacroConfigScreen extends Screen {
     private String getBindName(int code) {
         if (code == GLFW.GLFW_KEY_UNKNOWN || code == 0) return "NONE";
         if (code <= -MOUSE_OFFSET) return "MB" + (code + MOUSE_OFFSET);
-        String n = GLFW.glfwGetKeyName(code, 0);
-        return (n != null) ? n.toUpperCase() : "K" + code;
+        return BindSetting.keyboardName(code);
     }
 
     @Override

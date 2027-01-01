@@ -6,6 +6,8 @@ import wtf.dupers.dupersunited.api.keybind.Keybind;
 import wtf.dupers.dupersunited.keybinds.KeybindManager;
 import wtf.dupers.dupersunited.api.module.Module;
 import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 public class BindSetting extends Setting<Integer> {
@@ -77,10 +79,11 @@ public class BindSetting extends Setting<Integer> {
             return "MB" + (code + 1);
         }
 
-        String name = GLFW.glfwGetKeyName(code, 0);
-        if (name != null) return name.toUpperCase();
+        return keyboardName(code);
+    }
 
-        return "K" + code;
+    public static String keyboardName(int code) {
+        return InputConstants.Type.KEYSYM.getOrCreate(code).getDisplayName().getString().toUpperCase(Locale.ROOT);
     }
 
     @Override
