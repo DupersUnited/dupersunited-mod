@@ -113,6 +113,10 @@ public class Module {
     public void onPacketSend(Packet<?> packet) {
     }
 
+    public boolean shouldCancelPacket(Packet<?> packet) {
+        return false;
+    }
+
     public void onPacketReceive(Packet<?> packet) {
     }
 

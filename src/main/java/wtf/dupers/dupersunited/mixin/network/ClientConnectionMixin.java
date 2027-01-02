@@ -35,7 +35,13 @@ public class ClientConnectionMixin {
         }
 
         for (Module module : MainClient.MODULE_MANAGER.modules()) {
-            if (module.isEnabled()) module.onPacketSend(packet);
+            if (module.isEnabled()) {
+                module.onPacketSend(packet);
+                if (module.shouldCancelPacket(packet)) {
+                    ci.cancel();
+                    return;
+                }
+            }
         }
 
         if (packet instanceof ServerboundContainerClosePacket && savedScreen != null) {

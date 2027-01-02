@@ -71,6 +71,7 @@ public class MainClient implements ModInitializer {
             new FullBrightModule(),
             new AutoSprintModule(),
             new VillagerDupeModule(),
+            new BundleDupeModule(),
             new PacketLoggerModule(),
             new WatermarkModule(),
             new HidePlayersModule(),
