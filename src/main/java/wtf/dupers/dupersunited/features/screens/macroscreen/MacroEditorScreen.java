@@ -2,6 +2,7 @@ package wtf.dupers.dupersunited.features.screens.macroscreen;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
@@ -30,10 +31,11 @@ import java.util.regex.Pattern;
 import static wtf.dupers.dupersunited.MainClient.mc;
 
 public class MacroEditorScreen extends Screen {
+    public static final int CODE_LINE_HEIGHT = 12;
     public static final Component SCRIPT_LABEL = Component.literal("Macro script");
     private static final int TIPS_WIDTH = 184;
     private static final int TIPS_GAP = 16;
-    private static final int GUTTER = 30;
+    private static final int GUTTER = 44;
     private static final String INDENT = "    ";
     private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
@@ -46,15 +48,16 @@ public class MacroEditorScreen extends Screen {
     private int pendingKey;
     private boolean listeningForKey;
     private MultiLineEditBox editor;
+    private Font codeFont;
     private EditBox nameField;
     private Button bindButton;
     private Button runButton;
     private Button saveButton;
+    private int activeTabX;
+    private int activeTabWidth;
     private String saveError = "";
     private MacroCode.Result validation;
     private List<Integer> errorOffsets = List.of();
-    private int activeTabX;
-    private int activeTabWidth;
     private List<String> suggestions = List.of();
     private int completionStart;
     private String completionInput;
@@ -104,11 +107,13 @@ public class MacroEditorScreen extends Screen {
             .tooltip(Tooltip.create(Component.literal("Bind a chat or wait macro. Press a key or mouse button; Esc clears.")))
             .build());
 
+        codeFont = MacroCodeFont.create(font);
         editor = MultiLineEditBox.builder()
             .setX(x + GUTTER)
             .setY(60)
             .setShowBackground(false)
-            .build(font, w - GUTTER, Math.max(18, height - 140), SCRIPT_LABEL);
+            .setTextShadow(false)
+            .build(codeFont, w - GUTTER, Math.max(18, height - 140), SCRIPT_LABEL);
         editor.setCharacterLimit(100_000);
         editor.setValue(pendingText);
         editor.setValueListener(this::validate);
@@ -144,11 +149,6 @@ public class MacroEditorScreen extends Screen {
         saveButton = addRenderableWidget(Button.builder(Component.literal("Save").withColor(Theme.good), btn -> apply(false))
             .bounds(right - buttonWidth, buttonsY, buttonWidth, 20).build());
         validate(editor.getValue());
-    }
-
-    private void openTips() {
-        mc.gui.setScreen(new DuScreen(Component.literal("Macro Tips"), this, null) {
-            @Override
         initTabs(x, w);
     }
 
@@ -195,6 +195,11 @@ public class MacroEditorScreen extends Screen {
     private void closeEditor(Screen next) {
         if (parent instanceof MacroScreen manager) manager.closeEditor(this);
         mc.gui.setScreen(next);
+    }
+
+    private void openTips() {
+        mc.gui.setScreen(new DuScreen(Component.literal("Macro Tips"), this, null) {
+            @Override
             protected void init() {
                 int w = Math.min(400, width - 20);
                 int x = (width - w) / 2;
@@ -274,15 +279,15 @@ public class MacroEditorScreen extends Screen {
     }
 
     private void apply(boolean run) {
+        apply(run, true);
+    }
+
+    private void apply(boolean run, boolean close) {
         if (run && !canRun()) return;
         String code = editor.getValue();
         if (!validation.ok()) {
             setFocused(editor);
             field().seekCursor(Whence.ABSOLUTE, errorOffsets.getFirst());
-        apply(run, true);
-    }
-
-    private void apply(boolean run, boolean close) {
             return;
         }
         List<Macros.MacroAction> actions = validation.actions();
@@ -428,6 +433,7 @@ public class MacroEditorScreen extends Screen {
 
         int border = editor.isFocused() ? Theme.info : Theme.border;
         Ui.box(graphics, x - 1, editor.getY() - 1, w + 2, editor.getHeight() + 2, Theme.inset, border);
+        graphics.fill(editor.getX() - 1, editor.getY(), editor.getX(), editor.getBottom(), Theme.edge);
 
         if (saveError.isEmpty()) {
             graphics.text(font, font.plainSubstrByWidth(hint, w), x, height - 70, Theme.soft, false);
@@ -465,17 +471,33 @@ public class MacroEditorScreen extends Screen {
                 end = text.indexOf('\n', start);
                 number++;
             }
-            if (y >= editor.getY() && y + font.lineHeight <= editor.getBottom()) {
-                if (line.beginIndex() == start) graphics.text(font, Integer.toString(number), left, y, Theme.dim, false);
+            if (y >= editor.getY() && y + CODE_LINE_HEIGHT <= editor.getBottom()) {
+                if (line.beginIndex() == start) {
+                    String label = Integer.toString(number);
+                    graphics.text(codeFont, label, editor.getX() - 7 - codeFont.width(label), y, Theme.dim, false);
+                }
+                if (line.beginIndex() == start) {
+                    int column = 0;
+                    for (int i = start; i < line.endIndex(); i++) {
+                        char c = text.charAt(i);
+                        if (c == ' ') column++;
+                        else if (c == '\t') column += INDENT.length() - column % INDENT.length();
+                        else break;
+                        if (column % INDENT.length() == 0) {
+                            int guide = editor.getX() + 4 + codeFont.width(text.substring(start, i + 1)) - 2;
+                            graphics.fill(guide, y, guide + 1, y + CODE_LINE_HEIGHT, Theme.edge);
+                        }
+                    }
+                }
                 for (int brace : matchingBraces) {
                     if (brace < line.beginIndex() || brace >= line.endIndex()) continue;
-                    int braceX = editor.getX() + 4 + font.width(text.substring(line.beginIndex(), brace));
-                    graphics.fill(braceX, y + font.lineHeight - 1, braceX + font.width(text.substring(brace, brace + 1)), y + font.lineHeight, Theme.info);
+                    int braceX = editor.getX() + 4 + codeFont.width(text.substring(line.beginIndex(), brace));
+                    graphics.fill(braceX, y + codeFont.lineHeight - 1, braceX + codeFont.width(text.substring(brace, brace + 1)), y + codeFont.lineHeight, Theme.info);
                 }
             }
             if (error < errorOffsets.size() && errorOffsets.get(error) <= line.endIndex()) {
                 int top = Math.max(editor.getY(), y);
-                int bottom = Math.min(editor.getBottom(), y + font.lineHeight);
+                int bottom = Math.min(editor.getBottom(), y + CODE_LINE_HEIGHT);
                 if (top < bottom) {
                     graphics.fill(editor.getX() - 4, top, editor.getX() - 2, bottom, Theme.bad);
                     if (mouseX >= left && mouseX < editor.getRight() - editor.scrollbarWidth()
@@ -487,7 +509,7 @@ public class MacroEditorScreen extends Screen {
                 }
                 error++;
             }
-            y += font.lineHeight;
+            y += CODE_LINE_HEIGHT;
         }
     }
 
@@ -500,6 +522,22 @@ public class MacroEditorScreen extends Screen {
         if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
             apply(false);
             return true;
+        }
+        if (input.key() == GLFW.GLFW_KEY_S && input.hasControlDown()) {
+            apply(false, false);
+            return true;
+        }
+        if (input.hasControlDown() && parent instanceof MacroScreen manager) {
+            if (input.key() == GLFW.GLFW_KEY_O) {
+                switchTo(manager);
+                return true;
+            }
+            if (input.key() == GLFW.GLFW_KEY_TAB && manager.openEditors().size() > 1) {
+                var tabs = manager.openEditors();
+                int index = Math.floorMod(tabs.indexOf(this) + (input.hasShiftDown() ? -1 : 1), tabs.size());
+                switchTo(tabs.get(index));
+                return true;
+            }
         }
         if (input.key() == GLFW.GLFW_KEY_F8 && !errorOffsets.isEmpty()) {
             jumpError(input.hasShiftDown());
@@ -522,22 +560,6 @@ public class MacroEditorScreen extends Screen {
                 field.insertText(newline);
             }
             return true;
-        }
-        if (input.key() == GLFW.GLFW_KEY_S && input.hasControlDown()) {
-            apply(false, false);
-            return true;
-        }
-        if (input.hasControlDown() && parent instanceof MacroScreen manager) {
-            if (input.key() == GLFW.GLFW_KEY_O) {
-                switchTo(manager);
-                return true;
-            }
-            if (input.key() == GLFW.GLFW_KEY_TAB && manager.openEditors().size() > 1) {
-                var tabs = manager.openEditors();
-                int index = Math.floorMod(tabs.indexOf(this) + (input.hasShiftDown() ? -1 : 1), tabs.size());
-                switchTo(tabs.get(index));
-                return true;
-            }
         }
         if (input.key() == GLFW.GLFW_KEY_TAB && !input.hasShiftDown() && editor != null && editor.isFocused()) {
             refreshHints();
@@ -595,11 +617,15 @@ public class MacroEditorScreen extends Screen {
     private boolean removeIndent(MultilineTextField field) {
         String before = currentLine(field).before();
         if (before.isEmpty() || !before.isBlank()) return false;
-        int spaces = 0;
-        while (spaces < before.length() && before.charAt(before.length() - spaces - 1) == ' ') spaces++;
-        int step = before.length() % INDENT.length();
-        field.deleteText(-Math.max(1, Math.min(spaces, step == 0 ? INDENT.length() : step)));
-        return true;
+        if (before.endsWith("\t")) {
+            field.deleteText(-1);
+            return true;
+        }
+        if (before.length() % INDENT.length() == 0 && before.endsWith(INDENT)) {
+            field.deleteText(-INDENT.length());
+            return true;
+        }
+        return false;
     }
 
     @Override
