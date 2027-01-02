@@ -7,6 +7,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
 import wtf.dupers.dupersunited.features.ConfigManager;
 import wtf.dupers.dupersunited.features.ModSettings;
 import wtf.dupers.dupersunited.features.macros.MacroManager;
@@ -16,6 +17,7 @@ import wtf.dupers.dupersunited.features.screens.ui.Theme;
 import wtf.dupers.dupersunited.features.screens.ui.Ui;
 import wtf.dupers.dupersunited.utils.ColorUtil;
 import java.util.*;
+import java.io.IOException;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
@@ -24,6 +26,7 @@ public class MacroScreen extends DuScreen {
     private static final int CREATE_TOP = 52, CREATE_BOTTOM = 72;
 
     private double scrollOffset = 0;
+    private final List<MacroEditorScreen> editors = new ArrayList<>();
     private Button stopButton;
     private static final int LIST_TOP = CREATE_BOTTOM + 6;
     private static final int LIST_BOTTOM_MARGIN = 10;
@@ -35,21 +38,36 @@ public class MacroScreen extends DuScreen {
     @Override
     protected void init() {
         int w = Math.min(300, width), x = (width - w) / 2;
-        int buttonWidth = (w - PAD * 2 - 6) / 2;
-        addRenderableWidget(Button.builder(Component.literal("New Macro").withStyle(ChatFormatting.AQUA), btn -> {
+        int buttonGap = 4;
+        int buttonWidth = (w - PAD * 2 - buttonGap * 3) / 4;
+        addRenderableWidget(Button.builder(Component.literal("New").withStyle(ChatFormatting.AQUA), btn -> {
             Macros registry = Macros.getInstance();
             String name = registry.getUniqueMacroName("new-macro");
             registry.createMacro(name);
             Macros.Macro created = registry.getMacro(name);
-            if (created != null) mc.gui.setScreen(new MacroEditorScreen(this, created));
+            if (created != null) openEditor(created);
         }).bounds(x + PAD, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP).build());
         addRenderableWidget(Button.builder(macroHudLabel(), btn -> {
             ModSettings.alwaysShowMacroHud.toggle();
             btn.setMessage(macroHudLabel());
             ConfigManager.save();
-        }).bounds(x + w - PAD - buttonWidth, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP)
+        }).bounds(x + PAD + buttonWidth + buttonGap, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP)
             .tooltip(Tooltip.create(Component.literal("Show the macro HUD even when no macro is running.")))
             .build());
+        addRenderableWidget(Button.builder(Component.literal("Open Folder"), btn -> {
+            try {
+                Util.getPlatform().openPath(Macros.getInstance().macroFolder());
+                btn.setTooltip(Tooltip.create(Component.literal("Open the macro files in your file manager.")));
+            } catch (IOException e) {
+                btn.setTooltip(Tooltip.create(Component.literal("Could not open the macro folder.")));
+            }
+        }).bounds(x + PAD + (buttonWidth + buttonGap) * 2, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP).build());
+        addRenderableWidget(Button.builder(Component.literal("Reload"), btn -> {
+            Macros.getInstance().loadMacros();
+            editors.removeIf(editor -> !editor.dirty());
+            scrollOffset = 0;
+        }).bounds(x + w - PAD - buttonWidth, CREATE_TOP, buttonWidth, CREATE_BOTTOM - CREATE_TOP)
+            .tooltip(Tooltip.create(Component.literal("Load new or edited .macro files from disk."))).build());
         stopButton = addRenderableWidget(Button.builder(Component.literal("Stop"), btn -> MacroManager.stop())
             .bounds(x + w - PAD - 36, 30, 36, 16).build());
         stopButton.visible = MacroManager.isRunning();
@@ -61,9 +79,24 @@ public class MacroScreen extends DuScreen {
     }
 
     private Component macroHudLabel() {
-        String label = ModSettings.alwaysShowMacroHud.getValue() ? "HUD: Always" : "HUD: Running";
+        String label = ModSettings.alwaysShowMacroHud.getValue() ? "HUD: On" : "HUD: Auto";
         return Component.literal(label);
     }
+
+    private void openEditor(Macros.Macro macro) {
+        for (MacroEditorScreen editor : editors) {
+            if (editor.macroName().equals(macro.name())) {
+                mc.gui.setScreen(editor);
+                return;
+            }
+        }
+        var editor = new MacroEditorScreen(this, macro);
+        editors.add(editor);
+        mc.gui.setScreen(editor);
+    }
+
+    List<MacroEditorScreen> openEditors() { return editors; }
+    void closeEditor(MacroEditorScreen editor) { editors.remove(editor); }
 
     private int getListBottom() {
         return height - LIST_BOTTOM_MARGIN;
@@ -136,7 +169,7 @@ public class MacroScreen extends DuScreen {
             if (ry + CELL - 5 < LIST_TOP || ry > getListBottom()) continue;
 
             if (mx >= x + PAD && mx <= x + w - PAD && my >= Math.max(ry, LIST_TOP) && my <= Math.min(ry + CELL - 5, getListBottom())) {
-                mc.gui.setScreen(new MacroEditorScreen(this, macros.get(i)));
+                openEditor(macros.get(i));
                 return true;
             }
         }

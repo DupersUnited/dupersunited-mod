@@ -68,7 +68,14 @@ The command also cancels a recording that's still waiting for its target GUI.
 
 Once you've recorded a macro, you can run it in two ways, by running /du macro run (name) or by assigning the macro to a keybind and press the assigned key.
 
-Open a macro in **Macros** to edit its script. The editor checks your script as
+Macros are individual UTF-8 `.macro` files. Use **Open Folder** in Macro Manager
+to find them, and **Reload** to pick up changes from another editor. Old JSON
+macros are backed up as `.json.bak` once converted. Files can have a metadata
+comment on the first line for their keybind and description.
+
+Open a macro in **Macros** to edit its script. Filename tabs mark unsaved
+changes. Use **Ctrl+O** to open another macro without losing your draft,
+**Ctrl+Tab** to cycle open tabs, or **Ctrl+S** to save in place. The editor checks your script as
 you type. Hover over a marked line to see its error. In-game, **Run** saves the
 macro, closes the editor, and starts playback. Click an action in **Tips**
 to insert an example.

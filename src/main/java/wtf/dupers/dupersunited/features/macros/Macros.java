@@ -291,8 +291,17 @@ public class Macros {
         }
     }
 
-    private final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private final Path MACRO_DIR = SharedVariables.DIRECTORY.resolve("macros");
+    public static final String FILE_EXTENSION = ".macro";
+    private static final String METADATA = "# macro-meta ";
+
+    public Path macroFolder() throws IOException {
+        return Files.createDirectories(MACRO_DIR);
+    }
+
+    private Path sourceFile(String name) { return MACRO_DIR.resolve(name + FILE_EXTENSION); }
+    private Path legacyFile(String name) { return MACRO_DIR.resolve(name + ".json"); }
 
     public boolean isRecording = false;
 
@@ -368,7 +377,7 @@ public class Macros {
     }
 
     private boolean isNameTaken(String name) {
-        return registeredMacros.containsKey(name) || Files.exists(MACRO_DIR.resolve(name + ".json"));
+        return registeredMacros.containsKey(name) || Files.exists(sourceFile(name)) || Files.exists(legacyFile(name));
     }
 
     public Map<String, Macro> getRegisteredMacros() {
@@ -441,7 +450,9 @@ public class Macros {
             String target = base;
             for (int suffix = 2; ; suffix++) {
                 Macro macro = new Macro(target, key, actions, null, MACRO_VERSION);
-                if (!importedNames.contains(target) && macro.equals(registeredMacros.get(target))) break;
+                Macro existing = registeredMacros.get(target);
+                if (!importedNames.contains(target) && existing != null && existing.key() == key && existing.description() == null
+                    && sourceForEditor(macro).equals(sourceForEditor(existing))) break;
                 if (!isNameTaken(target)) {
                     if (!saveMacroToDisk(macro)) return false;
                     registeredMacros.put(target, macro);
@@ -481,8 +492,7 @@ public class Macros {
 
                 @Override
                 public void setKeyCode(int keyCode) {
-                    super.setKeyCode(keyCode);
-                    setMacroKey(macro.name(), keyCode);
+                    if (setMacroKey(macro.name(), keyCode)) super.setKeyCode(keyCode);
                 }
             };
 
@@ -617,10 +627,8 @@ public class Macros {
             Files.createDirectories(MACRO_DIR);
             Path temporary = Files.createTempFile(MACRO_DIR, "macro-", ".tmp");
             try {
-                try (Writer writer = Files.newBufferedWriter(temporary)) {
-                    GSON.toJson(macro, writer);
-                }
-                Files.move(temporary, MACRO_DIR.resolve(macro.name() + ".json"),
+                Files.writeString(temporary, encodeSource(macro));
+                Files.move(temporary, sourceFile(macro.name()),
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } finally {
                 Files.deleteIfExists(temporary);
@@ -632,6 +640,27 @@ public class Macros {
         }
     }
 
+    public static String sourceForEditor(Macro macro) {
+        if (macro.actions().isEmpty() && macro.code() != null) return macro.code();
+        return MacroCode.restoreDraft(macro.code(), macro.actions());
+    }
+
+    private static String encodeSource(Macro macro) {
+        JsonObject metadata = new JsonObject();
+        if (macro.key() != GLFW.GLFW_KEY_UNKNOWN) metadata.addProperty("key", macro.key());
+        if (macro.description() != null) metadata.addProperty("description", macro.description());
+        String header = metadata.isEmpty() ? "" : METADATA + metadata + "\n";
+        return header + sourceForEditor(macro);
+    }
+
+    private boolean sourceIsCurrent(Macro existing) {
+        Path file = sourceFile(existing.name());
+        if (!Files.exists(file)) return Files.exists(legacyFile(existing.name()));
+        Macro onDisk = deserializeSource(file);
+        return onDisk != null && Objects.equals(sourceForEditor(onDisk), sourceForEditor(existing))
+            && onDisk.key() == existing.key() && Objects.equals(onDisk.description(), existing.description());
+    }
+
     public boolean setMacroKey(String macroName, int keyCode) {
         Macro existing = getMacro(macroName);
         if (existing == null) return false;
@@ -639,6 +668,7 @@ public class Macros {
     }
 
     public boolean setMacroKey(Macro existing, int keyCode) {
+        if (!sourceIsCurrent(existing)) return false;
         Macro updated = new Macro(existing.name(), keyCode, existing.actions(), existing.description(), MACRO_VERSION, existing.code());
         if (!saveMacroToDisk(updated)) return false;
         registeredMacros.put(existing.name(), updated);
@@ -647,7 +677,7 @@ public class Macros {
 
     public boolean setMacroDescription(String macroName, String description) {
         Macro existing = getMacro(macroName);
-        if (existing == null) return false;
+        if (existing == null || !sourceIsCurrent(existing)) return false;
 
         Macro updated = new Macro(existing.name(), existing.key(), existing.actions(), description, MACRO_VERSION, existing.code());
         if (!saveMacroToDisk(updated)) return false;
@@ -712,13 +742,16 @@ public class Macros {
         newName = normalizeName(newName);
         String oldName = existing.name();
         boolean renamed = !oldName.equals(newName);
-        Path newFile = MACRO_DIR.resolve(newName + ".json");
-        if (renamed && (registeredMacros.containsKey(newName) || Files.exists(newFile))) return false;
+        Path newFile = sourceFile(newName);
+        if (renamed && isNameTaken(newName)) return false;
+        Path original = sourceFile(oldName);
+        if (!sourceIsCurrent(existing)) return false;
         Macro updated = new Macro(newName, key, new ArrayList<>(actions), existing.description(), MACRO_VERSION, code);
         if (!saveMacroToDisk(updated)) return false;
         if (renamed) {
             try {
-                Files.deleteIfExists(MACRO_DIR.resolve(oldName + ".json"));
+                Files.deleteIfExists(legacyFile(oldName));
+                Files.deleteIfExists(original);
             } catch (IOException e) {
                 LOGGER.error("Failed to remove original macro after saving {}", newName, e);
                 try {
@@ -798,14 +831,64 @@ public class Macros {
         }
 
         try (Stream<Path> files = Files.list(MACRO_DIR)) {
-            return files.filter(file -> file.getFileName().toString().endsWith(".json"))
-                .map(Macros.getInstance()::deserializeMacro)
-                .filter(Objects::nonNull)
-                .toList();
+            List<Path> paths = files.filter(Files::isRegularFile).sorted().toList();
+            Map<String, Macro> macros = new LinkedHashMap<>();
+            for (Path file : paths) {
+                if (!file.getFileName().toString().endsWith(FILE_EXTENSION)) continue;
+                Macro macro = deserializeSource(file);
+                if (macro != null) macros.put(macro.name(), macro);
+            }
+            for (Path file : paths) {
+                if (!file.getFileName().toString().endsWith(".json")) continue;
+                Macro legacy = deserializeMacro(file);
+                if (legacy == null || !isValidMacroName(legacy.name()) || macros.containsKey(legacy.name())) continue;
+                Macro macro = legacy;
+                String source = sourceForEditor(legacy);
+                if (!Files.exists(sourceFile(legacy.name())) && MacroCode.parse(source).ok() && saveMacroToDisk(legacy)) {
+                    Macro converted = deserializeSource(sourceFile(legacy.name()));
+                    if (converted != null) {
+                        macro = converted;
+                        try {
+                            Files.move(file, file.resolveSibling(file.getFileName() + ".bak"));
+                        } catch (IOException e) {
+                            LOGGER.warn("Could not archive legacy macro {}", file.getFileName(), e);
+                        }
+                    }
+                }
+                macros.put(macro.name(), macro);
+            }
+            return List.copyOf(macros.values());
         } catch (IOException e) {
             LOGGER.error("Error reading macro directory", e);
             return List.of();
         }
+    }
+
+    private @Nullable Macro deserializeSource(Path file) {
+        String filename = file.getFileName().toString();
+        String name = filename.substring(0, filename.length() - FILE_EXTENSION.length());
+        if (!isValidMacroName(name)) return null;
+        try {
+            return decodeSource(name, Files.readString(file));
+        } catch (IOException | RuntimeException e) {
+            LOGGER.error("Error reading macro {}", filename, e);
+            return null;
+        }
+    }
+
+    private static Macro decodeSource(String name, String source) {
+        int key = GLFW.GLFW_KEY_UNKNOWN;
+        String description = null;
+        if (source.startsWith(METADATA)) {
+            int newline = source.indexOf('\n');
+            int end = newline >= 0 ? newline : source.length();
+            JsonObject metadata = GSON.fromJson(source.substring(METADATA.length(), end), JsonObject.class);
+            if (metadata.has("key")) key = metadata.get("key").getAsInt();
+            if (metadata.has("description")) description = metadata.get("description").getAsString();
+            source = source.substring(newline >= 0 ? newline + 1 : end);
+        }
+        MacroCode.Result parsed = MacroCode.parse(source);
+        return new Macro(name, key, parsed.ok() ? parsed.actions() : List.of(), description, MACRO_VERSION, source);
     }
 
     private @Nullable Macro deserializeMacro(Path file) {
@@ -944,9 +1027,9 @@ public class Macros {
         String name = macro.name();
         if (!isValidMacroName(name)) return false;
 
-        Path file = MACRO_DIR.resolve(name + ".json");
         try {
-            if (Files.deleteIfExists(file)) {
+            boolean legacyDeleted = Files.deleteIfExists(legacyFile(name));
+            if (Files.deleteIfExists(sourceFile(name)) || legacyDeleted) {
                 registeredMacros.remove(name);
                 syncMacroKeybinds();
                 LOGGER.info("Deleted macro: {}", name);

@@ -38,7 +38,8 @@ public class MacroEditorScreen extends Screen {
     private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
     private final Screen parent;
-    private final Macros.Macro macro;
+    private Macros.Macro macro;
+    private String savedText;
 
     private String pendingName;
     private String pendingText;
@@ -52,6 +53,8 @@ public class MacroEditorScreen extends Screen {
     private String saveError = "";
     private MacroCode.Result validation;
     private List<Integer> errorOffsets = List.of();
+    private int activeTabX;
+    private int activeTabWidth;
     private List<String> suggestions = List.of();
     private int completionStart;
     private String completionInput;
@@ -68,7 +71,8 @@ public class MacroEditorScreen extends Screen {
         this.macro = macro;
         this.pendingName = macro.name();
         this.pendingKey = macro.key();
-        this.pendingText = MacroCode.restoreDraft(macro.code(), macro.actions());
+        this.pendingText = Macros.sourceForEditor(macro);
+        this.savedText = pendingText;
     }
 
     @Override
@@ -131,7 +135,7 @@ public class MacroEditorScreen extends Screen {
             addRenderableWidget(Button.builder(Component.literal("Tips"), btn -> openTips())
                 .bounds(x + buttonWidth + buttonGap, buttonsY, buttonWidth, 20).build());
         }
-        addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> mc.gui.setScreen(parent))
+        addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> closeEditor(parent))
             .bounds(right - buttonWidth * 3 - buttonGap * 2, buttonsY, buttonWidth, 20).build());
         runButton = addRenderableWidget(Button.builder(Component.literal("Run").withStyle(ChatFormatting.AQUA), btn -> apply(true))
             .tooltip(Tooltip.create(Component.literal("Save and run this macro in-game.")))
@@ -145,6 +149,52 @@ public class MacroEditorScreen extends Screen {
     private void openTips() {
         mc.gui.setScreen(new DuScreen(Component.literal("Macro Tips"), this, null) {
             @Override
+        initTabs(x, w);
+    }
+
+    String macroName() { return macro.name(); }
+
+    private String tabName() {
+        String name = nameField == null || nameField.getValue().isBlank() ? macro.name() : nameField.getValue();
+        return name;
+    }
+
+    boolean dirty() {
+        return editor != null && (!savedText.equals(editor.getValue()) || !macro.name().equals(nameField.getValue()) || macro.key() != pendingKey);
+    }
+
+    private void initTabs(int x, int w) {
+        List<MacroEditorScreen> tabs = parent instanceof MacroScreen manager ? manager.openEditors() : List.of(this);
+        int active = tabs.indexOf(this);
+        if (active < 0) {
+            tabs = List.of(this);
+            active = 0;
+        }
+        int count = Math.min(tabs.size(), Math.max(1, w / 82));
+        int first = Math.clamp(active - count + 1, 0, tabs.size() - count);
+        int tabWidth = Math.min(150, w / count);
+        for (int i = first; i < first + count; i++) {
+            MacroEditorScreen tab = tabs.get(i);
+            int tabX = x + (i - first) * tabWidth;
+            if (tab == this) {
+                activeTabX = tabX;
+                activeTabWidth = tabWidth;
+                continue;
+            }
+            String label = (tab.dirty() ? "• " : "") + tab.tabName();
+            addRenderableWidget(Button.builder(Component.literal(font.plainSubstrByWidth(label, tabWidth - 10)), btn -> switchTo(tab))
+                .bounds(tabX, 10, tabWidth - 2, 19).tooltip(Tooltip.create(Component.literal(label))).build());
+        }
+    }
+
+    private void switchTo(Screen screen) {
+        requestedCursor = field().cursor();
+        mc.gui.setScreen(screen);
+    }
+
+    private void closeEditor(Screen next) {
+        if (parent instanceof MacroScreen manager) manager.closeEditor(this);
+        mc.gui.setScreen(next);
             protected void init() {
                 int w = Math.min(400, width - 20);
                 int x = (width - w) / 2;
@@ -205,7 +255,7 @@ public class MacroEditorScreen extends Screen {
     private void confirmDelete() {
         mc.gui.setScreen(new ConfirmScreen(confirmed -> {
             if (confirmed && Macros.getInstance().deleteMacro(macro)) {
-                mc.gui.setScreen(parent);
+                closeEditor(parent);
             } else {
                 mc.gui.setScreen(this);
                 if (confirmed) saveError = "Could not delete the macro.";
@@ -229,6 +279,10 @@ public class MacroEditorScreen extends Screen {
         if (!validation.ok()) {
             setFocused(editor);
             field().seekCursor(Whence.ABSOLUTE, errorOffsets.getFirst());
+        apply(run, true);
+    }
+
+    private void apply(boolean run, boolean close) {
             return;
         }
         List<Macros.MacroAction> actions = validation.actions();
@@ -254,11 +308,16 @@ public class MacroEditorScreen extends Screen {
             return;
         }
         if (!macros.saveMacroEdits(macro, name, pendingKey, actions, code)) {
-            saveError = "Could not save the macro. Your edits are still here.";
+            saveError = "Could not save. If the file changed on disk, copy your edits and reopen it after reloading.";
             return;
         }
         KeybindManager.ignoreHeldRegisteredKey(pendingKey);
-        mc.gui.setScreen(run ? null : parent);
+        if (close) closeEditor(run ? null : parent);
+        else {
+            macro = macros.getMacro(name);
+            savedText = code;
+            saveError = "";
+        }
         if (run) macros.runMacro(name);
     }
 
@@ -361,9 +420,10 @@ public class MacroEditorScreen extends Screen {
         Ui.dim(graphics, width, height);
         Ui.box(graphics, x - 8, 8, w + 16, height - 16);
         Ui.header(graphics, x - 7, 9, w + 14, 20);
-        graphics.text(font, getTitle(), x, 15, Theme.text);
-        String syntax = font.plainSubstrByWidth("# comment", Math.max(0, w - font.width(getTitle()) - 8));
-        graphics.text(font, syntax, x + w - font.width(syntax), 15, Theme.dim, false);
+        graphics.fill(activeTabX, 10, activeTabX + activeTabWidth - 2, 29, Theme.surface);
+        graphics.fill(activeTabX, 10, activeTabX + activeTabWidth - 2, 12, Theme.info);
+        graphics.text(font, font.plainSubstrByWidth(tabName(), activeTabWidth - 24), activeTabX + 7, 17, Theme.text, false);
+        if (dirty()) graphics.fill(activeTabX + activeTabWidth - 10, 18, activeTabX + activeTabWidth - 6, 22, Theme.info);
         graphics.text(font, "Name", x, 40, Theme.soft, false);
 
         int border = editor.isFocused() ? Theme.info : Theme.border;
@@ -462,6 +522,22 @@ public class MacroEditorScreen extends Screen {
                 field.insertText(newline);
             }
             return true;
+        }
+        if (input.key() == GLFW.GLFW_KEY_S && input.hasControlDown()) {
+            apply(false, false);
+            return true;
+        }
+        if (input.hasControlDown() && parent instanceof MacroScreen manager) {
+            if (input.key() == GLFW.GLFW_KEY_O) {
+                switchTo(manager);
+                return true;
+            }
+            if (input.key() == GLFW.GLFW_KEY_TAB && manager.openEditors().size() > 1) {
+                var tabs = manager.openEditors();
+                int index = Math.floorMod(tabs.indexOf(this) + (input.hasShiftDown() ? -1 : 1), tabs.size());
+                switchTo(tabs.get(index));
+                return true;
+            }
         }
         if (input.key() == GLFW.GLFW_KEY_TAB && !input.hasShiftDown() && editor != null && editor.isFocused()) {
             refreshHints();
