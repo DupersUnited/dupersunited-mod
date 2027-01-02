@@ -1,12 +1,12 @@
 package wtf.dupers.dupersunited.features.screens.ui;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
+import wtf.dupers.dupersunited.api.module.settings.BindSetting;
 import wtf.dupers.dupersunited.features.proxies.ProxyScreen;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
 import wtf.dupers.dupersunited.features.screens.hud.HudEditorScreen;
@@ -14,8 +14,6 @@ import wtf.dupers.dupersunited.features.screens.mainmenu.KeybindScreen;
 import wtf.dupers.dupersunited.features.screens.macroscreen.MacroScreen;
 import wtf.dupers.dupersunited.features.screens.mainmenu.SettingsScreen;
 import wtf.dupers.dupersunited.features.account.AccountsScreen;
-
-import java.util.Locale;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
@@ -32,7 +30,7 @@ public final class Ui {
             });
         }
         if (key < 0) return Component.literal("UNKNOWN");
-        return Component.literal(InputConstants.Type.KEYSYM.getOrCreate(key).getDisplayName().getString().toUpperCase(Locale.ROOT));
+        return Component.literal(BindSetting.keyboardName(key));
     }
 
     public static void dim(GuiGraphicsExtractor g, int w, int h) {
