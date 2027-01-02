@@ -1,6 +1,8 @@
 package wtf.dupers.dupersunited.mixin.network;
 
-import wtf.dupers.dupersunited.features.glitchutils.PacketLogger;
+import wtf.dupers.dupersunited.features.glitchutils.packetlogger.PacketLogger;
+import wtf.dupers.dupersunited.features.glitchutils.packetlogger.PacketLogEntry;
+import io.netty.channel.ChannelFutureListener;
 import wtf.dupers.dupersunited.commands.MainCommand;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.features.macrogui.GuiMacro;
@@ -36,8 +38,6 @@ public class ClientConnectionMixin {
             if (module.isEnabled()) module.onPacketSend(packet);
         }
 
-        PacketLogger.log(packet, "OUT");
-
         if (packet instanceof ServerboundContainerClosePacket && savedScreen != null) {
             mc.execute(() -> {
                 if (!deadGui) {
@@ -48,6 +48,18 @@ public class ClientConnectionMixin {
         }
     }
 
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V", at = @At("HEAD"))
+    private void onSendForLogger(Packet<?> packet, ChannelFutureListener listener, boolean flush, CallbackInfo ci) {
+        PacketLogger.log(packet, PacketLogEntry.Direction.OUT);
+    }
+
+    @Inject(method = "channelInactive(Lio/netty/channel/ChannelHandlerContext;)V", at = @At("HEAD"))
+    private void onDisconnectForLogger(ChannelHandlerContext ctx, CallbackInfo ci) {
+        if (((Connection) (Object) this).getPacketListener() instanceof ClientGamePacketListener) {
+            PacketLogger.logDisconnect();
+        }
+    }
+
     @Inject(method = "channelRead0(Lio/netty/channel/ChannelHandlerContext;Lnet/minecraft/network/protocol/Packet;)V",
         at = @At("HEAD"))
     private void onReceive(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
@@ -55,7 +67,7 @@ public class ClientConnectionMixin {
             if (module.isEnabled()) module.onPacketReceive(packet);
         }
 
-        PacketLogger.log(packet, "IN");
+        PacketLogger.log(packet, PacketLogEntry.Direction.IN);
 
         if (packet instanceof ClientboundPlayerCombatKillPacket death) {
             if (mc.player != null && death.playerId() == mc.player.getId()) {
