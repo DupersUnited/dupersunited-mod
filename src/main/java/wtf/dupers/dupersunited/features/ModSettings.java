@@ -12,6 +12,9 @@ public final class ModSettings {
     public static final BooleanSetting showBroadcasts = new BooleanSetting("Show Broadcasts", true);
     public static final BooleanSetting showServerInvites = new BooleanSetting("Show Server Invites", true);
     public static final BooleanSetting showGuiName = new BooleanSetting("Display GUI Name on Restore/Save GUI", true);
+    //THIS IS TEMP!! PLESAE REMOVE BEFORE PUSHING TO MAIN BRANCH @vinzy-dev
+    //false = PacketPauseManager (default), true = GuiPacketDelayManager, this is for the delaypackets button in GUIEvent
+    public static final BooleanSetting plzDontKeepThisInMainBranch = new BooleanSetting("Change DelayPacket Manager", false);
 
     private ModSettings() {}
 
@@ -24,6 +27,7 @@ public final class ModSettings {
         root.add(showBroadcasts.getName(), showBroadcasts.writeJson());
         root.add(showServerInvites.getName(), showServerInvites.writeJson());
         root.add(showGuiName.getName(), showGuiName.writeJson());
+        root.add(plzDontKeepThisInMainBranch.getName(), plzDontKeepThisInMainBranch.writeJson());
         return root;
     }
 
@@ -66,6 +70,12 @@ public final class ModSettings {
                 showGuiName.readJson(root.get(showGuiName.getName()));
             }
             catch (Exception ignored) {
+            }
+        }
+        if (root.has(plzDontKeepThisInMainBranch.getName())) {
+            try {
+                plzDontKeepThisInMainBranch.readJson(root.get(plzDontKeepThisInMainBranch.getName()));
+            } catch (Exception ignored) {
             }
         }
     }

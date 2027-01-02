@@ -37,9 +37,13 @@ public class PacketPauseKeybind extends Keybind {
     }
 
     public static void handleToggle() {
+        handleToggle(true);
+    }
+
+    public static void handleToggle(boolean allowShiftCancel) {
         if (mc.getConnection() == null) return;
 
-        if (isShiftDown()) {
+        if (allowShiftCancel && isShiftDown()) {
             handleCancel();
         } else {
             boolean wasPaused = PacketPauseManager.isPaused();

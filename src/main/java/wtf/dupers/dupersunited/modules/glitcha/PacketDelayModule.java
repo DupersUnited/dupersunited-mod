@@ -1,5 +1,6 @@
 package wtf.dupers.dupersunited.modules.glitcha;
 
+import wtf.dupers.dupersunited.api.module.settings.ModeSetting;
 import wtf.dupers.dupersunited.features.glitchutils.PacketPauseManager;
 import wtf.dupers.dupersunited.features.screens.PacketDelayScreen;
 import wtf.dupers.dupersunited.api.module.Category;
@@ -26,12 +27,17 @@ public class PacketDelayModule extends Module {
     private boolean lastMasterState = false;
     private boolean selectiveMode = false;
 
+    public static final String GUI_SHIT = "GUI Only";
+    public static final String ALL_PACKETS = "All Packets";
+
     public static final BindSetting blinkBind = new BindSetting("DelayPackets", GLFW.GLFW_KEY_F7);
+    public final ModeSetting packetMode = new ModeSetting("Mode", GUI_SHIT, GUI_SHIT, ALL_PACKETS);
 
     public PacketDelayModule() {
         super("DelayPackets", "Let's you customize which packets get disabled.", Category.glitcha);
         this.register(new BindSetting("GUI Key", GLFW.GLFW_KEY_UNKNOWN).linkedTo(this));
         this.register(blinkBind);
+        this.register(packetMode);
 
         // movement packets
         addPacket("Position", ServerboundMovePlayerPacket.Pos.class);
@@ -128,7 +134,23 @@ public class PacketDelayModule extends Module {
         packetSettings.values().forEach(PacketPauseManager::addTarget);
     }
 
-    public boolean isSelectiveMode() { return selectiveMode; }
-    public void toggleSelectiveMode() { selectiveMode = !selectiveMode; }
-    public Map<BooleanSetting, Class<? extends Packet<?>>> getPacketSettings() { return packetSettings; }
+    public boolean isSelectiveMode() {
+        return selectiveMode;
+    }
+
+    public void toggleSelectiveMode() {
+        selectiveMode = !selectiveMode;
+    }
+
+    public Map<BooleanSetting, Class<? extends Packet<?>>> getPacketSettings() {
+        return packetSettings;
+    }
+
+    public boolean isGuiOnly() {
+        return packetMode.getValue().equals(GUI_SHIT);
+    }
+
+    public ModeSetting getPacketMode() {
+        return packetMode;
+    }
 }
