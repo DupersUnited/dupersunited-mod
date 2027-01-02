@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import wtf.dupers.dupersunited.api.module.settings.BindSetting;
 import wtf.dupers.dupersunited.features.chatmacros.ChatMacro;
 import wtf.dupers.dupersunited.features.chatmacros.ChatMacroManager;
 import wtf.dupers.dupersunited.features.screens.ui.DuScreen;
@@ -72,8 +73,7 @@ public class ChatMacroScreen extends DuScreen {
     private String getBindName(int code) {
         if (code == GLFW.GLFW_KEY_UNKNOWN || code == 0) return "NONE";
         if (code < 0) return "MOUSE " + (code + 100);
-        String n = GLFW.glfwGetKeyName(code, 0);
-        return (n != null) ? n.toUpperCase() : "KEY " + code;
+        return BindSetting.keyboardName(code);
     }
 
     @Override
