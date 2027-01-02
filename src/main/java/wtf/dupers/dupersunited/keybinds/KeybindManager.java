@@ -1,12 +1,7 @@
 package wtf.dupers.dupersunited.keybinds;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import wtf.dupers.dupersunited.MainClient;
 import wtf.dupers.dupersunited.api.keybind.Keybind;
-import wtf.dupers.dupersunited.commands.MainCommand;
-import wtf.dupers.dupersunited.features.macrogui.GuiMacro;
-import wtf.dupers.dupersunited.features.macrogui.MacroManager;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
 import wtf.dupers.dupersunited.features.screens.mainmenu.KeybindScreen;
 import wtf.dupers.dupersunited.api.module.Module;
@@ -149,6 +144,12 @@ public final class KeybindManager {
 
     public static void registerKeybind(Keybind keybind) {
         registeredKeybinds.put(keybind.getName(), keybind);
+    }
+
+    public static void ignoreHeldRegisteredKey(int key) {
+        if (key != GLFW.GLFW_KEY_UNKNOWN && getInputState(mc.getWindow().handle(), key) == GLFW.GLFW_PRESS) {
+            heldRegistered.add(key);
+        }
     }
 
     public static void unregisterKeybind(String id) {

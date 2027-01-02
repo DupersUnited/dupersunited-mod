@@ -1,5 +1,7 @@
 # Cosmetic design credits
 
+The macro editor uses [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), distributed under the SIL Open Font License 1.1. The license is bundled beside the font.
+
 DupersUnited includes the credited Minecraft Duck GLB and uses cuboid geometry for runtime cosmetics.
 
 - Bunny Ears design reference: Silvia_Rose, [Bunny Ears](https://sketchfab.com/3d-models/bunny-ears-c137a6601fc24e548a17d4fe689fe28d), CC BY 4.0.

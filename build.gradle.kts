@@ -98,6 +98,10 @@ tasks {
     }
 }
 
+loom {
+    accessWidenerPath.set(file("src/main/resources/dupersunited.accesswidener"))
+}
+
 publishing {
     publications {
         create<MavenPublication>("mavenJava") {

@@ -10,6 +10,7 @@
     "accessor.HandledScreenAccessor",
     "accessor.KeyBindingAccessor",
     "accessor.MinecraftClientAccessor",
+    "accessor.MultiLineEditBoxAccessor",
     "accessor.PlayerMoveC2SPacketAccessor",
     "accessor.ScreenAccessor",
     "accessor.GuiAccessor",
@@ -48,6 +49,7 @@
     "screen.DisconnectedScreenMixin",
     "screen.HandledScreenMixin",
     "screen.MultiplayerScreenMixin",
+    "screen.MultiLineEditBoxMixin",
     "screen.ScreenMixin",
     "screen.TitleScreenMixin"
   ],

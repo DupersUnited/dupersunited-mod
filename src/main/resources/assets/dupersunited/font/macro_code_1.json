@@ -1,0 +1,6 @@
+{
+  "providers": [
+    { "type": "ttf", "file": "dupersunited:jetbrains-mono.ttf", "size": 10, "oversample": 1 },
+    { "type": "reference", "id": "minecraft:default" }
+  ]
+}

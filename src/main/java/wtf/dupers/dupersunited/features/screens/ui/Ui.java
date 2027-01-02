@@ -1,19 +1,38 @@
 package wtf.dupers.dupersunited.features.screens.ui;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+import wtf.dupers.dupersunited.api.module.settings.BindSetting;
 import wtf.dupers.dupersunited.features.proxies.ProxyScreen;
 import wtf.dupers.dupersunited.features.screens.ClickGui;
 import wtf.dupers.dupersunited.features.screens.hud.HudEditorScreen;
-import wtf.dupers.dupersunited.features.screens.macroscreen.ChatMacroScreen;
 import wtf.dupers.dupersunited.features.screens.mainmenu.KeybindScreen;
+import wtf.dupers.dupersunited.features.screens.macroscreen.MacroScreen;
 import wtf.dupers.dupersunited.features.screens.mainmenu.SettingsScreen;
 import wtf.dupers.dupersunited.features.account.AccountsScreen;
 
 import static wtf.dupers.dupersunited.MainClient.mc;
 
 public final class Ui {
+    public static Component keyName(int key) {
+        if (key == GLFW.GLFW_KEY_UNKNOWN) return Component.literal("unbound").withStyle(ChatFormatting.WHITE);
+        int button = key < 0 ? -key - 100 : key;
+        if (button >= GLFW.GLFW_MOUSE_BUTTON_1 && button <= GLFW.GLFW_MOUSE_BUTTON_LAST) {
+            return Component.literal(switch (button) {
+                case GLFW.GLFW_MOUSE_BUTTON_LEFT -> "MOUSE LEFT";
+                case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> "MOUSE RIGHT";
+                case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> "MOUSE MIDDLE";
+                default -> "MOUSE " + (button + 1);
+            });
+        }
+        if (key < 0) return Component.literal("UNKNOWN");
+        return Component.literal(BindSetting.keyboardName(key));
+    }
+
     public static void dim(GuiGraphicsExtractor g, int w, int h) {
         g.fill(0, 0, w, h, Theme.backdrop);
     }
@@ -81,8 +100,8 @@ public final class Ui {
             case "Accounts" -> mc.gui.setScreen(new AccountsScreen(parent));
             case "Proxies" -> mc.gui.setScreen(new ProxyScreen(parent));
             case "Keybinds" -> mc.gui.setScreen(new KeybindScreen(parent));
-            case "Macros" -> mc.gui.setScreen(new ChatMacroScreen(parent));
-            case "HUD" -> mc.gui.setScreen(new HudEditorScreen(mc.gui.screen()));
+            case "Macros" -> mc.gui.setScreen(new MacroScreen(parent));
+            case "HUD" -> mc.gui.setScreen(new HudEditorScreen(parent));
             case "Settings" -> mc.gui.setScreen(new SettingsScreen(parent));
             default -> { }
         }

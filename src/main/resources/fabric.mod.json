@@ -50,6 +50,7 @@
     "mixins": [
         "dupersunited.mixins.json"
     ],
+    "accessWidener": "dupersunited.accesswidener",
     "depends": {
         "fabricloader": ">=0.19.3",
         "fabric-api": "*",

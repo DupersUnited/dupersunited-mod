@@ -12,6 +12,7 @@ public final class ModSettings {
     public static final BooleanSetting showBroadcasts = new BooleanSetting("Show Broadcasts", true);
     public static final BooleanSetting showServerInvites = new BooleanSetting("Show Server Invites", true);
     public static final BooleanSetting showGuiName = new BooleanSetting("Display GUI Name on Restore/Save GUI", true);
+    public static final BooleanSetting alwaysShowMacroHud = new BooleanSetting("Always Show HUD", false);
 
     private ModSettings() {}
 
@@ -24,6 +25,7 @@ public final class ModSettings {
         root.add(showBroadcasts.getName(), showBroadcasts.writeJson());
         root.add(showServerInvites.getName(), showServerInvites.writeJson());
         root.add(showGuiName.getName(), showGuiName.writeJson());
+        root.add(alwaysShowMacroHud.getName(), alwaysShowMacroHud.writeJson());
         return root;
     }
 
@@ -31,6 +33,7 @@ public final class ModSettings {
         if (!(element instanceof JsonObject root)) {
             return;
         }
+        readMacroSettings(root);
         if (root.has(sendToggleMsg.getName())) {
             try {
                 sendToggleMsg.readJson(root.get(sendToggleMsg.getName()));
@@ -67,6 +70,14 @@ public final class ModSettings {
             }
             catch (Exception ignored) {
             }
+        }
+    }
+
+    static void readMacroSettings(JsonObject root) {
+        if (!root.has(alwaysShowMacroHud.getName())) return;
+        try {
+            alwaysShowMacroHud.readJson(root.get(alwaysShowMacroHud.getName()));
+        } catch (Exception ignored) {
         }
     }
 
