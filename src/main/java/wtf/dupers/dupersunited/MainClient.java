@@ -26,6 +26,7 @@ import wtf.dupers.dupersunited.features.screens.hud.PingHud;
 import wtf.dupers.dupersunited.features.screens.mainmenu.*;
 import wtf.dupers.dupersunited.features.screens.mainmenu.alerts.*;
 import wtf.dupers.dupersunited.keybinds.*;
+import wtf.dupers.dupersunited.modules.exploit.*;
 import wtf.dupers.dupersunited.modules.glitcha.*;
 import wtf.dupers.dupersunited.modules.misc.*;
 import wtf.dupers.dupersunited.modules.render.*;
@@ -36,9 +37,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import wtf.dupers.dupersunited.features.account.SessionManager;
 import wtf.dupers.dupersunited.modules.ModuleManager;
-import wtf.dupers.dupersunited.modules.exploit.AnySignModule;
-import wtf.dupers.dupersunited.modules.exploit.AutoSignModule;
-import wtf.dupers.dupersunited.modules.exploit.BookBotModule;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -72,10 +70,13 @@ public class MainClient implements ModInitializer {
             new EspModule(),
             new FullBrightModule(),
             new AutoSprintModule(),
+            new VillagerDupeModule(),
+            new BundleDupeModule(),
             new PacketLoggerModule(),
             new WatermarkModule(),
             new HidePlayersModule(),
             new AnySignModule(),
+            new SoftCloseDupeModule(),
             new AutoSignModule(),
             new NickModule(),
             new GuiUtilsModule(),
